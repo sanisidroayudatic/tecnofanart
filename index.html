@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tecnofanart</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tecnofanart">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#060a17">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>html,body{margin:0;height:100%;background:#060a17}</style>
+</head>
+<body>
+<script>
+/* Cargador de Tecnofanart: abre la actualización descargada si es más nueva que la instalada;
+   si esa actualización no terminó de abrir la última vez, vuelve a la versión instalada. */
+(function () {
+  var BUNDLED = '1.5.5';
+  function newer(a, b) {
+    a = String(a || '').split('.').map(Number); b = String(b || '').split('.').map(Number);
+    for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
+    return false;
+  }
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function show(html, fromUpd) { window.__tfFromUpdate = fromUpd; window.__tfBundled = BUNDLED; document.open(); document.write(html); document.close(); }
+  function bundled() {
+    if (location.protocol === 'file:') { location.replace('app.html'); return; }
+    fetch('app.html', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { show(t, false); })
+      .catch(function () { location.replace('app.html'); });
+  }
+  var v = ls('tecnofanart.upd.v');
+  if (!v || !newer(v, BUNDLED) || ls('tecnofanart.upd.bad') === v) return bundled();
+  if (ls('tecnofanart.upd.try') === v) { ls('tecnofanart.upd.bad', v); ls('tecnofanart.upd.try', null); return bundled(); }
+  try {
+    var r = indexedDB.open('tecnofanart-app', 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('f'); };
+    r.onerror = bundled;
+    r.onsuccess = function () {
+      try {
+        var q = r.result.transaction('f').objectStore('f').get('app');
+        q.onerror = bundled;
+        q.onsuccess = function () {
+          var x = q.result;
+          if (!x || x.v !== v || typeof x.html !== 'string' || x.html.indexOf("const APP_VERSION='" + v + "'") < 0) return bundled();
+          ls('tecnofanart.upd.try', v);
+          // Vigilante: si la actualización no termina de abrir en 8 s, se marca como fallida y se vuelve a la instalada.
+          var dog = "<script>setTimeout(function(){try{if(localStorage.getItem('tecnofanart.upd.try')==='" + v + "'){localStorage.setItem('tecnofanart.upd.bad','" + v + "');localStorage.removeItem('tecnofanart.upd.try');location.replace(location.protocol==='file:'?'index.html':'./')}}catch(e){}},8000)<\/script>";
+          var html = x.html.replace(/<head>/i, '<head>' + dog);
+          show(html, true);
+        };
+      } catch (e) { bundled(); }
+    };
+  } catch (e) { bundled(); }
+})();
+</script>
+</body>
+</html>
