@@ -272,6 +272,10 @@ dialog form,dialog .db{padding:22px}
 .hint.bad{color:var(--r)}
 .err{color:var(--r);font-size:14px;margin-top:8px;min-height:1.4em}
 #gate .err{color:#ff7a7c}
+#boot{display:grid;justify-items:center;gap:14px;padding:18px 0;color:#93a0bf;font-size:15px}
+#boot i{width:34px;height:34px;border-radius:50%;border:3px solid #1f2b4a;border-top-color:#f4c95d;animation:bspin .8s linear infinite}
+@keyframes bspin{to{transform:rotate(360deg)}}
+#gate.booting .box{background:none;border-color:transparent}
 /* invoice */
 .fv{background:#fff;color:#111827;border-radius:12px;overflow:hidden;border:1px solid #d6dbe6;font-size:14px}
 .fv .top{background:#060a17;color:#e9eef9;display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:center;padding:14px 18px}
@@ -320,6 +324,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <div id="gate">
  <div class="art"><img data-logo="wide" alt="Logo de Tecnofanart: robot verde saludando junto al nombre en letras de neón"></div>
  <div class="box">
+  <div id="boot" hidden><i aria-hidden="true"></i><span>Cargando…</span></div>
   <form id="conn" class="stack-f" novalidate hidden>
    <h1>Conectar con Google Drive</h1>
    <p>Los datos se guardan en una Hoja de cálculo de tu Drive para usarlos desde todos tus equipos.</p>
@@ -763,7 +768,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.5.5';
+const APP_VERSION='1.5.6';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -960,12 +965,14 @@ new MutationObserver(paintTheme).observe(root,{attributes:true,attributeFilter:[
 paintTheme();
 
 /* ---------- acceso ---------- */
+function booting(on){$('#boot').hidden=!on;$('#gate').classList.toggle('booting',on)}
 function showGate(){
- me=null;document.body.classList.add('locked');document.body.classList.remove('admin');
+ me=null;document.body.classList.add('locked');document.body.classList.remove('admin');booting(false);
  const needConn=!conn&&!IS_ART&&!isLocalOnly();
  $('#conn').hidden=!needConn;
  if(needConn){$('#setup').hidden=$('#login').hidden=true;$('#cn-err').textContent='';
-  if(!autoConnTried&&$('#cn-key').value&&$('#cn-url').value){autoConnTried=true;setTimeout(()=>{if(!conn)$('#conn').requestSubmit()},300)}
+  // conexión automática: se ve solo el logo cargando; el formulario aparece únicamente si falla
+  if(!autoConnTried&&$('#cn-key').value&&$('#cn-url').value){autoConnTried=true;$('#conn').hidden=true;booting(true);setTimeout(()=>{if(!conn)$('#conn').requestSubmit()},0)}
   return}
  const setup=!db.users.some(u=>u.active&&u.role==='admin');
  $('#setup').hidden=!setup;$('#login').hidden=setup;
@@ -988,8 +995,9 @@ $('#conn').addEventListener('submit',async e=>{
  if(code){try{const o=JSON.parse(atob(code.replace(/^TF1\./,'')));url=o.u;key=o.k}catch(x){return err.textContent='El código de conexión no es válido. Cópialo completo.'}}
  if(!url||!key)return err.textContent=url?'Escribe la clave de tu servidor de Google (o pega el código de conexión).':'Pega el código de conexión, o la URL y la clave.';
  const b=$('#cn-go');b.disabled=true;b.textContent='Conectando…';
- try{await connect(url,key);setLocalOnly(false);toast('Conectado a Google Drive');showGate()}
- catch(x){conn=null;persistSync();paintSync();err.textContent=x.name==='AbortError'?'Google tardó demasiado en responder. Intenta de nuevo.':'No se pudo conectar: '+(x.message==='Failed to fetch'?'revisa el internet y la URL.':x.message||x)}
+ const quiet=!$('#boot').hidden;
+ try{await connect(url,key);setLocalOnly(false);if(!quiet)toast('Conectado a Google Drive');showGate()}
+ catch(x){booting(false);$('#conn').hidden=false;conn=null;persistSync();paintSync();err.textContent=x.name==='AbortError'?'Google tardó demasiado en responder. Intenta de nuevo.':'No se pudo conectar: '+(x.message==='Failed to fetch'?'revisa el internet y la URL.':x.message||x)}
  finally{b.disabled=false;b.textContent='Conectar'}
 });
 $('#cn-local').addEventListener('click',()=>{setLocalOnly(true);showGate()});
