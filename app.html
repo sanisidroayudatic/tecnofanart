@@ -166,7 +166,10 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 #sh-img{width:100%;border-radius:12px;display:block;margin:8px 0 12px;background:var(--sf2)}
 #sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0 12px;max-height:46vh;overflow:auto}
 #sh-grid img,#sh-grid span{width:100%;aspect-ratio:var(--shr,4/5);object-fit:contain;border-radius:10px;background:var(--sf2);display:block}
-#sh-tall-l{margin:0 0 10px}
+#sh-fmt{display:flex;width:100%;margin:0 0 10px}
+#sh-fmt button{flex:1;padding:4px 6px;line-height:1.15;font-size:14px}
+#sh-fmt button:disabled{opacity:.45;cursor:not-allowed}
+#sh-vid{width:100%;max-height:52vh;border-radius:12px;display:block;margin:8px 0 12px;background:#000}
 #sh-text{width:100%;min-height:96px;resize:vertical;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--sf);color:var(--ink)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:12px}
 /* POS */
@@ -688,9 +691,10 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <dialog id="shdlg">
  <div class="db">
   <h3 id="sh-title">Compartir en redes</h3>
+  <div class="seg" id="sh-fmt" role="group" aria-label="Tipo de publicación"><button type="button" data-fmt="post">Publicación</button><button type="button" data-fmt="story">Historia / Estado</button><button type="button" data-fmt="reel">Reel (video)</button></div>
   <img id="sh-img" alt="Imagen del producto para publicar">
   <div id="sh-grid" hidden></div>
-  <label class="chk" id="sh-tall-l"><input type="checkbox" id="sh-tall"> Formato vertical para estados de WhatsApp</label>
+  <video id="sh-vid" hidden controls muted loop playsinline></video>
   <label>Texto de la publicación<textarea id="sh-text"></textarea></label>
   <p class="muted" id="sh-note" style="font-size:13px"></p>
   <div class="dfoot"><button class="btn" type="button" data-close>Cerrar</button><button class="btn" type="button" id="sh-copy">Copiar texto</button><button class="btn" type="button" id="sh-save">Guardar imagen</button><button class="btn" type="button" id="sh-fb" hidden>Publicar en Facebook</button><button class="btn pri" type="button" id="sh-go">Compartir</button></div>
@@ -774,7 +778,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.6.1';
+const APP_VERSION='1.7.0';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -1846,6 +1850,35 @@ const invOrder=ids=>{const o=new Map(invVisible.map((id,i)=>[id,i]));return ids.
 const shareText=p=>{const st=db.store;return[`✨ ${p.name}`,p.stock>0?'✅ Disponible ya':'',st.phone?`📲 Pedidos por WhatsApp: ${st.phone}`:'',st.addr?`📍 ${st.addr}`:'',`#${(st.name||'Tecnofanart').replace(/\W+/g,'')} #${p.cat.replace(/[^\p{L}\p{N}]+/gu,'')}`].filter(Boolean).join('\n')};
 const shareTextMany=list=>{const st=db.store,tags=[...new Set(list.map(p=>'#'+p.cat.replace(/[^\p{L}\p{N}]+/gu,'')).filter(t=>t.length>1))].slice(0,4);
  return[`✨ Disponible en ${st.name||'Tecnofanart'}`,...list.map(p=>`• ${p.name}`),st.phone?`📲 Pedidos por WhatsApp: ${st.phone}`:'',st.addr?`📍 ${st.addr}`:'',[`#${(st.name||'Tecnofanart').replace(/\W+/g,'')}`,...tags].join(' ')].filter(Boolean).join('\n')};
+const SHF=['post','story','reel'],MAXREEL=15,REEL_MS=2600;
+let shFmt='post',shVid=null,shVidUrl='';
+const shNative=()=>IS_CAP||!!(navigator.canShare&&navigator.share);
+function recMime(){if(typeof MediaRecorder==='undefined')return'';for(const m of['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}return''}
+const canReel=()=>!!HTMLCanvasElement.prototype.captureStream&&!!recMime();
+const shVidName=()=>'tecnofanart-reel-'+new Date().toISOString().slice(0,10)+'.'+(shVid?shVid.ext:'mp4');
+function shNote(){
+ const one=shList.length===1,noImg=shList.filter(p=>!p.img).length,nat=shNative();
+ const pre=noImg?(one?'Este producto no tiene foto: agrégala en Editar para que se vea mejor. ':`${noImg} sin foto: se verá el logo en su lugar. `):'';
+ if(shFmt==='reel'){const n=Math.min(shList.length,MAXREEL),s=Math.round((n*REEL_MS+400)/1000);
+  return pre+`Se crea un video vertical de ${s} s${shList.length>MAXREEL?` con los primeros ${MAXREEL} productos`:''}. `+(nat?'Toca Compartir y elige Instagram → Reels o Facebook → Reels; allí le puedes poner música. El texto se copia para pegarlo.':'Guarda el video y súbelo como Reel; con Copiar texto pegas la descripción.')}
+ if(shFmt==='story')return pre+(nat?`Toca Compartir y elige WhatsApp → Mi estado, Facebook → Tu historia o Instagram → Historias.${one?'':' Cada imagen queda como una historia.'}`:'Guarda las imágenes y súbelas como historias o estados.');
+ return pre+(nat?`Toca Compartir y elige Facebook o Instagram para una publicación normal${one?'':' (en Instagram quedan en carrusel)'}. El texto se copia para que lo pegues.`:'Guarda las imágenes y súbelas a tus redes; con Copiar texto pegas la descripción.');
+}
+// Reel: video vertical con las tarjetas de los productos, zoom suave y fundido entre una y otra
+async function makeReel(frames,dead,prog){
+ const W=720,H=1280,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),D=REEL_MS,F=450,total=frames.length*D+400,mime=recMime();
+ const put=(k,lt,a)=>{const z=1+.07*Math.max(0,Math.min(1,lt/D)),w=W*z,h=H*z;x.globalAlpha=a;x.drawImage(frames[k],(W-w)/2,(H-h)/2,w,h)};
+ const draw=t=>{x.globalAlpha=1;x.fillStyle='#060a17';x.fillRect(0,0,W,H);const i=Math.min(frames.length-1,Math.floor(t/D)),lt=t-i*D;
+  put(i,lt,1);if(i+1<frames.length&&lt>D-F)put(i+1,0,(lt-(D-F))/F);x.globalAlpha=1};
+ draw(0);
+ const st=cv.captureStream(30),rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:4e6}),parts=[];
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+ const stopped=new Promise(r=>rec.onstop=r);rec.start(500);const t0=performance.now();
+ await new Promise(res=>{const tick=()=>{if(dead())return res();const t=performance.now()-t0;draw(Math.min(t,total));prog&&prog(Math.min(1,t/total));if(t>=total)res();else requestAnimationFrame(tick)};requestAnimationFrame(tick)});
+ rec.stop();st.getTracks().forEach(t=>t.stop());await stopped;
+ if(dead()||!parts.length)return null;
+ const type=mime.split(';')[0];return{blob:new Blob(parts,{type}),type,ext:type==='video/mp4'?'mp4':'webm'};
+}
 const shareProduct=id=>shareProducts([id]);
 async function shareProducts(ids){
  let list=ids.map(byId).filter(Boolean);if(!list.length)return;
@@ -1853,17 +1886,30 @@ async function shareProducts(ids){
  shList=list;const one=list.length===1;
  $('#sh-title').textContent=one?'Compartir en redes':`Compartir ${list.length} productos`;
  $('#sh-text').value=one?shareText(list[0]):shareTextMany(list);
- $('#sh-tall').checked=lsGet('tecnofanart.shtall')==='1';
- const canNative=IS_CAP||!!(navigator.canShare&&navigator.share);$('#sh-go').hidden=!canNative;$('#sh-save').hidden=IS_CAP;
- $('#sh-save').textContent=one?'Guardar imagen':'Guardar imágenes';
- const noImg=list.filter(p=>!p.img).length;
- $('#sh-note').textContent=(noImg?(one?'Este producto no tiene foto: agrégala en Editar para que se vea en la publicación. ':`${noImg} sin foto: se verá el logo en su lugar. `):'')+(canNative?(one?'Compartir abre Instagram, Facebook, WhatsApp y demás apps. El texto se copia para que lo pegues en la publicación.':'Toca Compartir, elige WhatsApp y luego Mi estado: se suben todas las imágenes de una vez. El texto se copia por si lo quieres pegar.'):'Guarda las imágenes y súbelas a tus redes; con Copiar texto pegas la descripción.');
- paintShFb();
+ shFmt=lsGet('tecnofanart.shfmt')||(lsGet('tecnofanart.shtall')==='1'?'story':'post');
+ const rb=$('#sh-fmt [data-fmt=reel]');rb.disabled=!canReel();rb.title=rb.disabled?'Este navegador no puede crear videos':'';
+ if(!SHF.includes(shFmt)||(shFmt==='reel'&&!canReel()))shFmt='post';
+ $('#sh-go').hidden=!shNative();$('#sh-save').hidden=IS_CAP;
  $('#shdlg').showModal();
  await shRender();
 }
 async function shRender(){
- const tok=++shTok,tall=$('#sh-tall').checked,one=shList.length===1;shBlobs=[];
+ const tok=++shTok,fmt=shFmt,tall=fmt!=='post',reel=fmt==='reel',one=shList.length===1;shBlobs=[];shVid=null;
+ $$('#sh-fmt button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fmt===fmt)));
+ const v=$('#sh-vid');v.hidden=!reel;v.removeAttribute('src');if(shVidUrl){URL.revokeObjectURL(shVidUrl);shVidUrl=''}
+ $('#sh-save').textContent=reel?'Guardar video':one?'Guardar imagen':'Guardar imágenes';
+ $('#sh-note').textContent=shNote();paintShFb();
+ if(reel){
+  $('#sh-img').hidden=$('#sh-grid').hidden=true;$('#sh-go').disabled=$('#sh-save').disabled=true;const go=$('#sh-go'),sv=$('#sh-save');
+  const list=shList.slice(0,MAXREEL),frames=[],say=t=>{go.textContent=t;if(go.hidden)sv.textContent=t};
+  try{
+   for(let i=0;i<list.length;i++){say(`Preparando ${i+1} de ${list.length}…`);frames.push(await storyCanvas(list[i],true));if(tok!==shTok)return}
+   const r=await makeReel(frames,()=>tok!==shTok,f=>say(`Creando video… ${Math.round(f*100)}%`));if(!r||tok!==shTok)return;
+   shVid=r;shVidUrl=URL.createObjectURL(r.blob);v.src=shVidUrl;v.play().catch(()=>{});
+  }catch(e){if(tok===shTok)toast('No se pudo crear el video: '+(e&&e.message||e),true)}
+  finally{if(tok===shTok){go.textContent='Compartir';sv.textContent='Guardar video';go.disabled=sv.disabled=!shVid}}
+  return;
+ }
  $('#sh-img').hidden=!one;$('#sh-grid').hidden=one;$('#sh-img').removeAttribute('src');
  $('#sh-grid').style.setProperty('--shr',tall?'9/16':'4/5');
  $('#sh-grid').innerHTML=one?'':shList.map(()=>'<span></span>').join('');
@@ -1877,20 +1923,29 @@ async function shRender(){
  }
  $('#sh-go').textContent=go0;$('#sh-go').disabled=$('#sh-save').disabled=$('#sh-fb').disabled=false;
 }
-$('#sh-tall').addEventListener('change',e=>{lsSet('tecnofanart.shtall',e.target.checked?'1':null);shRender()});
-$('#shdlg').addEventListener('close',()=>{shTok++});
+$('#sh-fmt').addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(!b||b.disabled||b.dataset.fmt===shFmt)return;shFmt=b.dataset.fmt;lsSet('tecnofanart.shfmt',shFmt);shRender()});
+$('#shdlg').addEventListener('close',()=>{shTok++;const v=$('#sh-vid');v.pause();v.removeAttribute('src');if(shVidUrl){URL.revokeObjectURL(shVidUrl);shVidUrl=''}});
 const shName=(p,i)=>'tecnofanart-'+(i!=null?String(i+1).padStart(2,'0')+'-':'')+(p?p.sku:'producto').replace(/[^\w-]+/g,'')+'.jpg';
 const shNames=()=>shList.map((p,i)=>shName(p,shList.length>1?i:null));
 async function copyText(t,quiet){try{await navigator.clipboard.writeText(t);if(!quiet)toast('Texto copiado');return true}catch(e){if(!quiet)toast('No se pudo copiar el texto.',true);return false}}
 $('#sh-copy').addEventListener('click',()=>copyText($('#sh-text').value));
 $('#sh-save').addEventListener('click',async()=>{
+ if(shFmt==='reel'){if(shVid)saveFile(shVidName(),shVid.blob,()=>toast('Este navegador no deja guardar el video. Usa Compartir.',true),'Video guardado: súbelo como Reel');return}
  if(shBlobs.length!==shList.length)return;const n=shNames();
  if(shList.length===1)return saveFile(n[0],shBlobs[0],()=>openExport('Imagen del producto','Mantén presionada la imagen (o clic derecho) para guardarla.',null,$('#sh-img').src,n[0],shBlobs[0]),'Imagen guardada: súbela a tus redes');
  for(let i=0;i<n.length;i++){await saveFile(n[i],shBlobs[i],()=>{},`Imagen ${i+1} de ${n.length} guardada`);await new Promise(r=>setTimeout(r,350))}
 });
 $('#sh-go').addEventListener('click',async()=>{
+ const t=$('#sh-text').value;
+ if(shFmt==='reel'){if(!shVid)return toast('Espera un momento, el video se está creando.');await copyText(t,true);
+  try{const nm=shVidName();
+   if(IS_CAP){const P=window.Capacitor.Plugins,w=await P.Filesystem.writeFile({path:nm,data:await blobB64(shVid.blob),directory:'CACHE'});await P.Share.share({files:[w.uri],dialogTitle:'Compartir Reel'})}
+   else{const fs=[new File([shVid.blob],nm,{type:shVid.type})];if(!navigator.canShare({files:fs}))throw new Error('no');await navigator.share({files:fs})}
+   toast('Elige Reels en Instagram o Facebook. El texto quedó copiado para pegarlo.');
+  }catch(e){const m=String(e&&(e.name||e.message)||e);if(/abort|cancel/i.test(m))return;toast('No se pudo compartir desde aquí. Usa Guardar video.',true)}
+  return}
  if(shBlobs.length!==shList.length||shBlobs.some(b=>!b))return toast('Espera un momento, las imágenes se están generando.');
- const t=$('#sh-text').value,n=shNames();await copyText(t,true);
+ const n=shNames();await copyText(t,true);
  try{
   if(IS_CAP){const P=window.Capacitor.Plugins,uris=[];for(let i=0;i<n.length;i++){const w=await P.Filesystem.writeFile({path:n[i],data:await blobB64(shBlobs[i]),directory:'CACHE'});uris.push(w.uri)}
    await P.Share.share({text:shList.length===1?t:undefined,files:uris,dialogTitle:shList.length===1?'Compartir producto':'Compartir productos'})}
@@ -1902,7 +1957,7 @@ $('#sh-go').addEventListener('click',async()=>{
 /* ---------- Facebook: publicar directo en la Página de la tienda ---------- */
 function setFb(n){fbPage=n||'';try{fbPage?localStorage.setItem('tecnofanart.fb',fbPage):localStorage.removeItem('tecnofanart.fb')}catch(e){}renderFb();paintShFb()}
 const fbReady=()=>isAdmin()&&!!conn&&!!fbPage&&serverV>=4&&!IS_ART;
-function paintShFb(){const b=$('#sh-fb');if(b)b.hidden=!fbReady()}
+function paintShFb(){const b=$('#sh-fb');if(b)b.hidden=!fbReady()||shFmt==='reel'}
 function renderFb(){
  const c=$('#fb-card');if(!c)return;c.hidden=IS_ART;if(IS_ART)return;
  const st=[!!conn,serverV,fbPage].join('|');if(c.dataset.st===st)return;c.dataset.st=st;
@@ -1938,7 +1993,7 @@ $('#sh-fb').addEventListener('click',async()=>{
  if(!await ask('Publicar en Facebook',`Se publicará en la Página ${fbPage} ${n===1?'1 foto':n+' fotos'} con el texto de abajo. Lo verá todo el público de la Página.${shList.length>10?' Facebook admite hasta 10 fotos por publicación: van las primeras 10.':''}`,'Publicar'))return;
  const b=$('#sh-fb');b.disabled=true;b.textContent='Publicando…';
  try{
-  const tall=$('#sh-tall').checked,imgs=[];
+  const tall=shFmt!=='post',imgs=[];
   for(let i=0;i<n;i++){const blob=tall?await new Promise(async r=>(await productCanvas(shList[i])).toBlob(r,'image/jpeg',.88)):shBlobs[i];imgs.push(await blobB64(blob))}
   const r=await api({action:'fbPost',text:$('#sh-text').value,images:imgs},conn,180000);
   toast('Publicado en Facebook',false,'Ver',()=>window.open(r.url,'_blank','noopener'));
