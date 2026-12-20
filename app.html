@@ -774,7 +774,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.6.0';
+const APP_VERSION='1.6.1';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -1908,7 +1908,8 @@ function renderFb(){
  const st=[!!conn,serverV,fbPage].join('|');if(c.dataset.st===st)return;c.dataset.st=st;
  const h='<h3>Facebook</h3>',P=t=>`<p class="muted" style="margin:6px 0 12px">${t}</p>`;
  if(!conn){c.innerHTML=h+P('Conecta primero este equipo con Google Drive para publicar en la Página de Facebook de la tienda.');return}
- if(serverV&&serverV<4){c.innerHTML=h+P('Para publicar en Facebook, actualiza el servidor de Google con el Code.gs nuevo (guía, sección Facebook).');return}
+ if(!serverV){c.innerHTML=h+P('Comprobando el servidor de Google…');return}
+ if(serverV<4){c.innerHTML=h+P('Tu servidor de Google todavía tiene la versión anterior. Pega el Code.gs nuevo, ejecuta <b>autorizarFacebook</b> y luego <b>Implementar → Administrar implementaciones → Editar → Versión: Nueva versión → Implementar</b>. Después toca Sincronizar ahora.');return}
  if(fbPage){c.innerHTML=h+P(`Conectado a la Página <b>${esc(fbPage)}</b>. Al compartir productos aparece el botón <b>Publicar en Facebook</b>.`)+'<button class="btn sm dan" type="button" data-act="fb-off">Desconectar Facebook</button>';return}
  c.innerHTML=h+P('Publica las fotos de tus productos directo en la Página de la tienda. Haz una sola vez los pasos de la guía (sección Facebook) y pega aquí los tres datos.')+
  `<form id="fb-form" class="stack-f" novalidate><label>Identificador de la app (App ID)<input id="fb-app" inputmode="numeric" autocomplete="off"></label>
@@ -1922,12 +1923,13 @@ document.addEventListener('submit',async e=>{
  if(!appId||!secret||!token)return err.textContent='Completa los tres datos.';
  b.disabled=true;b.textContent='Conectando…';
  try{const r=await api({action:'fbConnect',appId,secret,token},conn,90000);
+  if(!r.pages&&!r.fb)throw new Error('tu servidor de Google todavía tiene la versión anterior. Falta Implementar → Nueva versión (guía, sección Facebook).');
   if(r.pages){$('#fb-pages').innerHTML='<p style="margin:0 0 8px">Administras varias Páginas. Elige la de la tienda:</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+r.pages.map(p=>`<button class="btn sm" type="button" data-fbpage="${esc(p.id)}">${esc(p.name)}</button>`).join('')+'</div>';return}
   setFb(r.fb);toast('Facebook conectado: '+r.fb)}
  catch(x){err.textContent='No se pudo conectar: '+(x.name==='AbortError'?'Google tardó demasiado. Intenta de nuevo.':x.message||x)}
  finally{if(b.isConnected){b.disabled=false;b.textContent='Conectar Facebook'}}
 });
-async function fbPick(id){try{const r=await api({action:'fbPick',page:id});setFb(r.fb);toast('Facebook conectado: '+r.fb)}catch(x){toast(x.message||String(x),true)}}
+async function fbPick(id){try{const r=await api({action:'fbPick',page:id});if(!r.fb)throw new Error('No se pudo guardar la Página. Intenta conectar de nuevo.');setFb(r.fb);toast('Facebook conectado: '+r.fb)}catch(x){toast(x.message||String(x),true)}}
 async function fbOff(){if(!await ask('Desconectar Facebook',`La app dejará de poder publicar en la Página ${fbPage}. Tus publicaciones no se borran.`,'Desconectar'))return;
  try{await api({action:'fbOff'});setFb('');toast('Facebook desconectado')}catch(x){toast(x.message||String(x),true)}}
 $('#sh-fb').addEventListener('click',async()=>{
