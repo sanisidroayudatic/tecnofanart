@@ -569,6 +569,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div>
     <div class="card" id="conn-card" style="margin-bottom:20px"></div>
     <div class="card" id="upd-card" style="margin-bottom:20px"></div>
+    <div class="card" id="fb-card" style="margin-bottom:20px"></div>
     <input type="file" id="upd-file" accept=".html,text/html" hidden>
     <form class="card" id="store-f" novalidate>
      <h3>Datos de la tienda en la factura</h3>
@@ -692,7 +693,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <label class="chk" id="sh-tall-l"><input type="checkbox" id="sh-tall"> Formato vertical para estados de WhatsApp</label>
   <label>Texto de la publicación<textarea id="sh-text"></textarea></label>
   <p class="muted" id="sh-note" style="font-size:13px"></p>
-  <div class="dfoot"><button class="btn" type="button" data-close>Cerrar</button><button class="btn" type="button" id="sh-copy">Copiar texto</button><button class="btn" type="button" id="sh-save">Guardar imagen</button><button class="btn pri" type="button" id="sh-go">Compartir</button></div>
+  <div class="dfoot"><button class="btn" type="button" data-close>Cerrar</button><button class="btn" type="button" id="sh-copy">Copiar texto</button><button class="btn" type="button" id="sh-save">Guardar imagen</button><button class="btn" type="button" id="sh-fb" hidden>Publicar en Facebook</button><button class="btn pri" type="button" id="sh-go">Compartir</button></div>
  </div>
 </dialog>
 
@@ -773,7 +774,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.5.7';
+const APP_VERSION='1.6.0';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -868,6 +869,7 @@ const WEB_APP='https://sanisidroayudatic.github.io/tecnofanart/';
  if(!(c&&c.u&&c.k))c=JSON.parse(localStorage.getItem('tecnofanart.cfg')||'null');
  if(c&&c.u&&c.k){const K=document.getElementById('cn-key'),U=document.getElementById('cn-url');if(K&&!K.value)K.value=c.k;if(U&&!U.value)U.value=c.u}
 }catch(e){}})();
+let fbPage='';try{fbPage=localStorage.getItem('tecnofanart.fb')||''}catch(e){}
 let autoConnTried=false,serverV=0,conn=null,outbox=[],rev=0,syncing=false,syncErr='',lastSync=0,syncAgain=false;
 try{conn=JSON.parse(localStorage.getItem(CKEY));outbox=JSON.parse(localStorage.getItem(OKEY))||[];rev=+localStorage.getItem(RKEY)||0}catch(e){}
 if(IS_ART)conn=null;
@@ -875,8 +877,8 @@ const isLocalOnly=()=>{try{return localStorage.getItem(LKEY)==='1'}catch(e){retu
 const setLocalOnly=v=>{try{v?localStorage.setItem(LKEY,'1'):localStorage.removeItem(LKEY)}catch(e){}};
 function persistSync(){try{localStorage.setItem(OKEY,JSON.stringify(outbox,noImg));localStorage.setItem(RKEY,String(rev));conn?localStorage.setItem(CKEY,JSON.stringify(conn)):localStorage.removeItem(CKEY)}catch(e){}}
 const snapshot=()=>({products:db.products,sales:db.sales,users:db.users,orders:db.orders,store:db.store,seq:db.seq||0});
-async function api(body,c=conn){
- const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),45000);
+async function api(body,c=conn,ms=45000){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms);
  try{
   const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:c.key,...body}),redirect:'follow',signal:ctl.signal});
   let j;try{j=await r.json()}catch(e){throw new Error('La URL no responde como el servidor de Tecnofanart. Revisa que sea la de la aplicación web y que el acceso sea "Cualquier usuario".')}
@@ -889,7 +891,7 @@ async function sync(){
  syncing=true;syncAgain=false;paintSync();const ops=outbox.slice(0,25);
  const send=ops.map(o=>{if(o.t!=='product'||o.p.img!==undefined)return o;const cur=byId(o.p.id);return cur&&cur.img?{...o,p:{...o.p,img:cur.img}}:o});
  try{
-  const r=await api({action:'sync',since:rev,ops:send});serverV=+r.v||1;if('app' in r)setTimeout(()=>checkUpdate(r.app),0);
+  const r=await api({action:'sync',since:rev,ops:send});serverV=+r.v||1;if('fb' in r&&(r.fb||'')!==fbPage)setFb(r.fb);if('app' in r)setTimeout(()=>checkUpdate(r.app),0);
   outbox=outbox.slice(ops.length);syncErr='';lastSync=Date.now();
   merge(r);
   (r.results||[]).forEach(x=>{if(x&&x.short&&x.short.length)toast('Atención: otra venta dejó sin stock a '+x.short.join(', ')+'. Revisa el inventario.',true)});
@@ -1579,7 +1581,7 @@ function renderTeam(){
  renderConn();
 }
 function renderConn(){
- renderUpd();
+ renderUpd();renderFb();
  const cc=$('#conn-card');
  if(IS_ART){cc.innerHTML='<h3>Google Drive</h3><p class="muted" style="margin:6px 0 0">Esta versión web guarda los datos solo en este navegador. Usa la app de Windows o Android para sincronizar con Drive.</p>';return}
  if(conn){
@@ -1856,6 +1858,7 @@ async function shareProducts(ids){
  $('#sh-save').textContent=one?'Guardar imagen':'Guardar imágenes';
  const noImg=list.filter(p=>!p.img).length;
  $('#sh-note').textContent=(noImg?(one?'Este producto no tiene foto: agrégala en Editar para que se vea en la publicación. ':`${noImg} sin foto: se verá el logo en su lugar. `):'')+(canNative?(one?'Compartir abre Instagram, Facebook, WhatsApp y demás apps. El texto se copia para que lo pegues en la publicación.':'Toca Compartir, elige WhatsApp y luego Mi estado: se suben todas las imágenes de una vez. El texto se copia por si lo quieres pegar.'):'Guarda las imágenes y súbelas a tus redes; con Copiar texto pegas la descripción.');
+ paintShFb();
  $('#shdlg').showModal();
  await shRender();
 }
@@ -1864,7 +1867,7 @@ async function shRender(){
  $('#sh-img').hidden=!one;$('#sh-grid').hidden=one;$('#sh-img').removeAttribute('src');
  $('#sh-grid').style.setProperty('--shr',tall?'9/16':'4/5');
  $('#sh-grid').innerHTML=one?'':shList.map(()=>'<span></span>').join('');
- $('#sh-go').disabled=$('#sh-save').disabled=true;const go0=$('#sh-go').textContent='Compartir';
+ $('#sh-go').disabled=$('#sh-save').disabled=$('#sh-fb').disabled=true;const go0=$('#sh-go').textContent='Compartir';
  for(let i=0;i<shList.length;i++){
   if(!one)$('#sh-go').textContent=`Preparando ${i+1} de ${shList.length}…`;
   const cv=await storyCanvas(shList[i],tall);if(tok!==shTok)return;
@@ -1872,7 +1875,7 @@ async function shRender(){
   const u=cv.toDataURL('image/jpeg',one?.85:.5);
   if(one)$('#sh-img').src=u;else{const im=document.createElement('img');im.src=u;im.alt=shList[i].name;$('#sh-grid').children[i].replaceWith(im)}
  }
- $('#sh-go').textContent=go0;$('#sh-go').disabled=$('#sh-save').disabled=false;
+ $('#sh-go').textContent=go0;$('#sh-go').disabled=$('#sh-save').disabled=$('#sh-fb').disabled=false;
 }
 $('#sh-tall').addEventListener('change',e=>{lsSet('tecnofanart.shtall',e.target.checked?'1':null);shRender()});
 $('#shdlg').addEventListener('close',()=>{shTok++});
@@ -1894,6 +1897,51 @@ $('#sh-go').addEventListener('click',async()=>{
   else{const fs=shBlobs.map((b,i)=>new File([b],n[i],{type:'image/jpeg'}));if(!navigator.canShare({files:fs}))throw new Error('no');await navigator.share(shList.length===1?{files:fs,text:t}:{files:fs})}
   toast(shList.length===1?'Si la red no pegó el texto, mantén presionado y elige Pegar.':'Listo. El texto quedó copiado por si lo quieres pegar.');
  }catch(e){const m=String(e&&(e.name||e.message)||e);if(/abort|cancel/i.test(m))return;toast('No se pudo compartir desde aquí. Usa Guardar imágenes.',true)}
+});
+
+/* ---------- Facebook: publicar directo en la Página de la tienda ---------- */
+function setFb(n){fbPage=n||'';try{fbPage?localStorage.setItem('tecnofanart.fb',fbPage):localStorage.removeItem('tecnofanart.fb')}catch(e){}renderFb();paintShFb()}
+const fbReady=()=>isAdmin()&&!!conn&&!!fbPage&&serverV>=4&&!IS_ART;
+function paintShFb(){const b=$('#sh-fb');if(b)b.hidden=!fbReady()}
+function renderFb(){
+ const c=$('#fb-card');if(!c)return;c.hidden=IS_ART;if(IS_ART)return;
+ const st=[!!conn,serverV,fbPage].join('|');if(c.dataset.st===st)return;c.dataset.st=st;
+ const h='<h3>Facebook</h3>',P=t=>`<p class="muted" style="margin:6px 0 12px">${t}</p>`;
+ if(!conn){c.innerHTML=h+P('Conecta primero este equipo con Google Drive para publicar en la Página de Facebook de la tienda.');return}
+ if(serverV&&serverV<4){c.innerHTML=h+P('Para publicar en Facebook, actualiza el servidor de Google con el Code.gs nuevo (guía, sección Facebook).');return}
+ if(fbPage){c.innerHTML=h+P(`Conectado a la Página <b>${esc(fbPage)}</b>. Al compartir productos aparece el botón <b>Publicar en Facebook</b>.`)+'<button class="btn sm dan" type="button" data-act="fb-off">Desconectar Facebook</button>';return}
+ c.innerHTML=h+P('Publica las fotos de tus productos directo en la Página de la tienda. Haz una sola vez los pasos de la guía (sección Facebook) y pega aquí los tres datos.')+
+ `<form id="fb-form" class="stack-f" novalidate><label>Identificador de la app (App ID)<input id="fb-app" inputmode="numeric" autocomplete="off"></label>
+ <label>Clave secreta de la app<input id="fb-sec" type="password" autocomplete="off" autocapitalize="none"></label>
+ <label>Token de acceso<textarea id="fb-tok" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label>
+ <div id="fb-pages"></div><div class="err" id="fb-err" role="alert"></div><button class="btn pri sm" type="submit" id="fb-go">Conectar Facebook</button></form>`;
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='fb-form')return;e.preventDefault();
+ const err=$('#fb-err'),b=$('#fb-go'),appId=$('#fb-app').value.trim(),secret=$('#fb-sec').value.trim(),token=$('#fb-tok').value.trim();err.textContent='';
+ if(!appId||!secret||!token)return err.textContent='Completa los tres datos.';
+ b.disabled=true;b.textContent='Conectando…';
+ try{const r=await api({action:'fbConnect',appId,secret,token},conn,90000);
+  if(r.pages){$('#fb-pages').innerHTML='<p style="margin:0 0 8px">Administras varias Páginas. Elige la de la tienda:</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+r.pages.map(p=>`<button class="btn sm" type="button" data-fbpage="${esc(p.id)}">${esc(p.name)}</button>`).join('')+'</div>';return}
+  setFb(r.fb);toast('Facebook conectado: '+r.fb)}
+ catch(x){err.textContent='No se pudo conectar: '+(x.name==='AbortError'?'Google tardó demasiado. Intenta de nuevo.':x.message||x)}
+ finally{if(b.isConnected){b.disabled=false;b.textContent='Conectar Facebook'}}
+});
+async function fbPick(id){try{const r=await api({action:'fbPick',page:id});setFb(r.fb);toast('Facebook conectado: '+r.fb)}catch(x){toast(x.message||String(x),true)}}
+async function fbOff(){if(!await ask('Desconectar Facebook',`La app dejará de poder publicar en la Página ${fbPage}. Tus publicaciones no se borran.`,'Desconectar'))return;
+ try{await api({action:'fbOff'});setFb('');toast('Facebook desconectado')}catch(x){toast(x.message||String(x),true)}}
+$('#sh-fb').addEventListener('click',async()=>{
+ if(shBlobs.length!==shList.length||shBlobs.some(b=>!b))return toast('Espera un momento, las imágenes se están generando.');
+ const n=Math.min(shList.length,10);
+ if(!await ask('Publicar en Facebook',`Se publicará en la Página ${fbPage} ${n===1?'1 foto':n+' fotos'} con el texto de abajo. Lo verá todo el público de la Página.${shList.length>10?' Facebook admite hasta 10 fotos por publicación: van las primeras 10.':''}`,'Publicar'))return;
+ const b=$('#sh-fb');b.disabled=true;b.textContent='Publicando…';
+ try{
+  const tall=$('#sh-tall').checked,imgs=[];
+  for(let i=0;i<n;i++){const blob=tall?await new Promise(async r=>(await productCanvas(shList[i])).toBlob(r,'image/jpeg',.88)):shBlobs[i];imgs.push(await blobB64(blob))}
+  const r=await api({action:'fbPost',text:$('#sh-text').value,images:imgs},conn,180000);
+  toast('Publicado en Facebook',false,'Ver',()=>window.open(r.url,'_blank','noopener'));
+ }catch(x){toast('No se pudo publicar: '+(x.name==='AbortError'?'Google tardó demasiado. Revisa la Página antes de intentar otra vez.':x.message||x),true)}
+ finally{b.disabled=false;b.textContent='Publicar en Facebook'}
 });
 
 /* ---------- actualizaciones automáticas ---------- */
@@ -1975,6 +2023,8 @@ document.addEventListener('click',e=>{
  else if(d.act==='upd-revert'){lsSet(UBAD,APP_VERSION);restartApp()}
  else if(d.act==='load-demo')loadDemo();
  else if(d.act==='sync'){sync().then(renderConn)}
+ else if(d.fbpage)fbPick(d.fbpage);
+ else if(d.act==='fb-off')fbOff();
  else if(d.act==='disconnect'){autoConnTried=true;disconnect()}
  else if(d.act==='connect'){setLocalOnly(false);try{localStorage.removeItem(SKEY)}catch(x){}cart=[];showGate()}
  else if(d.act==='copyweb'){navigator.clipboard.writeText($('#cc-web').value).then(()=>toast('Enlace copiado'),()=>{$('#cc-web').select();toast('Selecciona y copia el enlace.',true)})}
