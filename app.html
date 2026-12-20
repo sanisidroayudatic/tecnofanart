@@ -164,6 +164,9 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 .scbox i{position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff3b3b;box-shadow:0 0 12px #ff3b3b}
 .scbox b{position:absolute;inset:22% 8%;border:2px solid rgba(255,255,255,.7);border-radius:12px}
 #sh-img{width:100%;border-radius:12px;display:block;margin:8px 0 12px;background:var(--sf2)}
+#sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0 12px;max-height:46vh;overflow:auto}
+#sh-grid img,#sh-grid span{width:100%;aspect-ratio:var(--shr,4/5);object-fit:contain;border-radius:10px;background:var(--sf2);display:block}
+#sh-tall-l{margin:0 0 10px}
 #sh-text{width:100%;min-height:96px;resize:vertical;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--sf);color:var(--ink)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:12px}
 /* POS */
@@ -418,7 +421,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="seg" role="group" aria-label="Cómo ver el inventario"><button type="button" data-invview="grid">Tarjetas</button><button type="button" data-invview="list">Lista</button></div>
    </div>
    <div class="chips" id="inv-chips" role="group" aria-label="Filtrar por categoría"></div>
-   <div class="bulk adm" id="inv-bulk"><label class="chk" style="min-height:36px;border:0;background:none;padding:0"><input type="checkbox" class="pk" id="inv-all"> <span id="inv-all-t">Seleccionar todos</span></label><b id="inv-sel-n"></b><button class="btn sm" type="button" id="inv-sel-clear" hidden>Quitar selección</button><button class="btn sm dan" type="button" id="inv-sel-del" hidden>Eliminar seleccionados</button></div>
+   <div class="bulk adm" id="inv-bulk"><label class="chk" style="min-height:36px;border:0;background:none;padding:0"><input type="checkbox" class="pk" id="inv-all"> <span id="inv-all-t">Seleccionar todos</span></label><b id="inv-sel-n"></b><button class="btn sm" type="button" id="inv-sel-clear" hidden>Quitar selección</button><button class="btn sm pri" type="button" id="inv-sel-share" hidden>Compartir seleccionados</button><button class="btn sm dan" type="button" id="inv-sel-del" hidden>Eliminar seleccionados</button></div>
    <div class="pgrid" id="inv-grid"></div>
    <div class="card scroll" style="padding:4px 8px" id="inv-listbox">
     <table class="stack" id="inv-table">
@@ -683,8 +686,10 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <!-- Compartir producto -->
 <dialog id="shdlg">
  <div class="db">
-  <h3>Compartir en redes</h3>
+  <h3 id="sh-title">Compartir en redes</h3>
   <img id="sh-img" alt="Imagen del producto para publicar">
+  <div id="sh-grid" hidden></div>
+  <label class="chk" id="sh-tall-l"><input type="checkbox" id="sh-tall"> Formato vertical para estados de WhatsApp</label>
   <label>Texto de la publicación<textarea id="sh-text"></textarea></label>
   <p class="muted" id="sh-note" style="font-size:13px"></p>
   <div class="dfoot"><button class="btn" type="button" data-close>Cerrar</button><button class="btn" type="button" id="sh-copy">Copiar texto</button><button class="btn" type="button" id="sh-save">Guardar imagen</button><button class="btn pri" type="button" id="sh-go">Compartir</button></div>
@@ -768,7 +773,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.5.6';
+const APP_VERSION='1.5.7';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -1112,12 +1117,14 @@ function paintBulk(){
  $('#inv-all').checked=allOn;$('#inv-all').indeterminate=!allOn&&invVisible.some(id=>pickSel.has(id));$('#inv-all').disabled=!vis;
  $('#inv-all-t').textContent=`Seleccionar todos los que se ven (${vis})`;
  $('#inv-sel-n').textContent=n?`${n} seleccionado${n===1?'':'s'}`:'';
- $('#inv-sel-del').hidden=$('#inv-sel-clear').hidden=!n;$('#inv-bulk').classList.toggle('on',n>0);
+ $('#inv-sel-del').hidden=$('#inv-sel-clear').hidden=$('#inv-sel-share').hidden=!n;
+ $('#inv-sel-share').textContent=n?`Compartir ${n}`:'Compartir seleccionados';$('#inv-bulk').classList.toggle('on',n>0);
  $('#inv-sel-del').textContent=n?`Eliminar ${n} seleccionado${n===1?'':'s'}`:'Eliminar seleccionados';
 }
 ['#inv-body','#inv-grid'].forEach(s=>$(s).addEventListener('change',e=>{const id=e.target.dataset.pk;if(!id)return;e.target.checked?pickSel.add(id):pickSel.delete(id);e.target.closest('tr,.pcard').classList.toggle('sel',e.target.checked);paintBulk()}));
 $('#inv-all').addEventListener('change',e=>{invVisible.forEach(id=>e.target.checked?pickSel.add(id):pickSel.delete(id));renderInv()});
 $('#inv-sel-clear').addEventListener('click',()=>{pickSel.clear();renderInv()});
+$('#inv-sel-share').addEventListener('click',()=>{const ids=invOrder([...pickSel]);if(ids.length)shareProducts(ids)});
 $('#inv-sel-del').addEventListener('click',async()=>{
  if(!isAdmin())return;const list=[...pickSel].map(byId).filter(Boolean);if(!list.length)return;
  const names=list.slice(0,5).map(p=>'• '+p.name).join('\n')+(list.length>5?`\n… y ${list.length-5} más`:'');
@@ -1807,7 +1814,6 @@ $('#inv-scan').addEventListener('click',()=>scanCode({title:'Buscar producto por
  else toast(`El código ${c} no está en el inventario.`,true);return true}}));
 
 /* ---------- compartir producto en redes ---------- */
-let shP=null,shBlob=null;
 function wrapLines(x,t,w,max){const words=t.split(/\s+/),out=[];let l='';for(const wd of words){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){out.push(l);l=wd}else l=tt}if(l)out.push(l);
  if(out.length>max){out.length=max;let z=out[max-1];while(z&&x.measureText(z+'…').width>w)z=z.slice(0,-1);out[max-1]=z+'…'}return out}
 async function productCanvas(p){
@@ -1825,27 +1831,69 @@ async function productCanvas(p){
  if(st.phone){x.fillStyle='#b9c4e0';x.font='500 30px Inter, system-ui, sans-serif';x.fillText('Pídelo por WhatsApp '+st.phone,W/2,H-36)}
  return cv;
 }
-const shareText=p=>{const st=db.store;return[`✨ ${p.name}`,p.stock>0?'✅ Disponible ya':'',st.phone?`📲 Pedidos por WhatsApp: ${st.phone}`:'',st.addr?`📍 ${st.addr}`:'',`#${(st.name||'Tecnofanart').replace(/\W+/g,'')} #${p.cat.replace(/[^\p{L}\p{N}]+/gu,'')}`].filter(Boolean).join('\n')};
-async function shareProduct(id){
- const p=byId(id);if(!p)return;shP=p;shBlob=null;
- $('#sh-text').value=shareText(p);$('#sh-img').removeAttribute('src');
- const canNative=IS_CAP||!!(navigator.canShare&&navigator.share);$('#sh-go').hidden=!canNative;$('#sh-save').hidden=IS_CAP;
- $('#sh-note').textContent=(p.img?'':'Este producto no tiene foto: agrégala en Editar para que se vea en la publicación. ')+(canNative?'Compartir abre Instagram, Facebook, WhatsApp y demás apps. El texto se copia para que lo pegues en la publicación.':'Guarda la imagen y súbela a Facebook o Instagram; con Copiar texto pegas la descripción.');
- $('#shdlg').showModal();
- const cv=await productCanvas(p);shBlob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));$('#sh-img').src=cv.toDataURL('image/jpeg',.85);
+// formato vertical 9:16 para estados: la misma tarjeta centrada en un fondo más alto
+async function storyCanvas(p,tall){
+ const base=await productCanvas(p);if(!tall)return base;
+ const W=1080,H=1920,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#060a17');g.addColorStop(1,'#0d1a3d');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.drawImage(base,0,(H-base.height)/2);return cv;
 }
-const shName=()=>'tecnofanart-'+(shP?shP.sku:'producto').replace(/[^\w-]+/g,'')+'.jpg';
+const MAXSH=30;
+let shList=[],shBlobs=[],shTok=0;
+const invOrder=ids=>{const o=new Map(invVisible.map((id,i)=>[id,i]));return ids.filter(id=>byId(id)).sort((a,b)=>(o.get(a)??1e9)-(o.get(b)??1e9))};
+const shareText=p=>{const st=db.store;return[`✨ ${p.name}`,p.stock>0?'✅ Disponible ya':'',st.phone?`📲 Pedidos por WhatsApp: ${st.phone}`:'',st.addr?`📍 ${st.addr}`:'',`#${(st.name||'Tecnofanart').replace(/\W+/g,'')} #${p.cat.replace(/[^\p{L}\p{N}]+/gu,'')}`].filter(Boolean).join('\n')};
+const shareTextMany=list=>{const st=db.store,tags=[...new Set(list.map(p=>'#'+p.cat.replace(/[^\p{L}\p{N}]+/gu,'')).filter(t=>t.length>1))].slice(0,4);
+ return[`✨ Disponible en ${st.name||'Tecnofanart'}`,...list.map(p=>`• ${p.name}`),st.phone?`📲 Pedidos por WhatsApp: ${st.phone}`:'',st.addr?`📍 ${st.addr}`:'',[`#${(st.name||'Tecnofanart').replace(/\W+/g,'')}`,...tags].join(' ')].filter(Boolean).join('\n')};
+const shareProduct=id=>shareProducts([id]);
+async function shareProducts(ids){
+ let list=ids.map(byId).filter(Boolean);if(!list.length)return;
+ if(list.length>MAXSH){toast(`Se comparten los primeros ${MAXSH}: WhatsApp no deja enviar más de una vez.`,true);list=list.slice(0,MAXSH)}
+ shList=list;const one=list.length===1;
+ $('#sh-title').textContent=one?'Compartir en redes':`Compartir ${list.length} productos`;
+ $('#sh-text').value=one?shareText(list[0]):shareTextMany(list);
+ $('#sh-tall').checked=lsGet('tecnofanart.shtall')==='1';
+ const canNative=IS_CAP||!!(navigator.canShare&&navigator.share);$('#sh-go').hidden=!canNative;$('#sh-save').hidden=IS_CAP;
+ $('#sh-save').textContent=one?'Guardar imagen':'Guardar imágenes';
+ const noImg=list.filter(p=>!p.img).length;
+ $('#sh-note').textContent=(noImg?(one?'Este producto no tiene foto: agrégala en Editar para que se vea en la publicación. ':`${noImg} sin foto: se verá el logo en su lugar. `):'')+(canNative?(one?'Compartir abre Instagram, Facebook, WhatsApp y demás apps. El texto se copia para que lo pegues en la publicación.':'Toca Compartir, elige WhatsApp y luego Mi estado: se suben todas las imágenes de una vez. El texto se copia por si lo quieres pegar.'):'Guarda las imágenes y súbelas a tus redes; con Copiar texto pegas la descripción.');
+ $('#shdlg').showModal();
+ await shRender();
+}
+async function shRender(){
+ const tok=++shTok,tall=$('#sh-tall').checked,one=shList.length===1;shBlobs=[];
+ $('#sh-img').hidden=!one;$('#sh-grid').hidden=one;$('#sh-img').removeAttribute('src');
+ $('#sh-grid').style.setProperty('--shr',tall?'9/16':'4/5');
+ $('#sh-grid').innerHTML=one?'':shList.map(()=>'<span></span>').join('');
+ $('#sh-go').disabled=$('#sh-save').disabled=true;const go0=$('#sh-go').textContent='Compartir';
+ for(let i=0;i<shList.length;i++){
+  if(!one)$('#sh-go').textContent=`Preparando ${i+1} de ${shList.length}…`;
+  const cv=await storyCanvas(shList[i],tall);if(tok!==shTok)return;
+  shBlobs[i]=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));if(tok!==shTok)return;
+  const u=cv.toDataURL('image/jpeg',one?.85:.5);
+  if(one)$('#sh-img').src=u;else{const im=document.createElement('img');im.src=u;im.alt=shList[i].name;$('#sh-grid').children[i].replaceWith(im)}
+ }
+ $('#sh-go').textContent=go0;$('#sh-go').disabled=$('#sh-save').disabled=false;
+}
+$('#sh-tall').addEventListener('change',e=>{lsSet('tecnofanart.shtall',e.target.checked?'1':null);shRender()});
+$('#shdlg').addEventListener('close',()=>{shTok++});
+const shName=(p,i)=>'tecnofanart-'+(i!=null?String(i+1).padStart(2,'0')+'-':'')+(p?p.sku:'producto').replace(/[^\w-]+/g,'')+'.jpg';
+const shNames=()=>shList.map((p,i)=>shName(p,shList.length>1?i:null));
 async function copyText(t,quiet){try{await navigator.clipboard.writeText(t);if(!quiet)toast('Texto copiado');return true}catch(e){if(!quiet)toast('No se pudo copiar el texto.',true);return false}}
 $('#sh-copy').addEventListener('click',()=>copyText($('#sh-text').value));
-$('#sh-save').addEventListener('click',()=>{if(shBlob)saveFile(shName(),shBlob,()=>openExport('Imagen del producto','Mantén presionada la imagen (o clic derecho) para guardarla.',null,$('#sh-img').src,shName(),shBlob),'Imagen guardada: súbela a tus redes')});
+$('#sh-save').addEventListener('click',async()=>{
+ if(shBlobs.length!==shList.length)return;const n=shNames();
+ if(shList.length===1)return saveFile(n[0],shBlobs[0],()=>openExport('Imagen del producto','Mantén presionada la imagen (o clic derecho) para guardarla.',null,$('#sh-img').src,n[0],shBlobs[0]),'Imagen guardada: súbela a tus redes');
+ for(let i=0;i<n.length;i++){await saveFile(n[i],shBlobs[i],()=>{},`Imagen ${i+1} de ${n.length} guardada`);await new Promise(r=>setTimeout(r,350))}
+});
 $('#sh-go').addEventListener('click',async()=>{
- if(!shBlob)return toast('Espera un momento, la imagen se está generando.');
- const t=$('#sh-text').value;await copyText(t,true);
+ if(shBlobs.length!==shList.length||shBlobs.some(b=>!b))return toast('Espera un momento, las imágenes se están generando.');
+ const t=$('#sh-text').value,n=shNames();await copyText(t,true);
  try{
-  if(IS_CAP){const P=window.Capacitor.Plugins,w=await P.Filesystem.writeFile({path:shName(),data:await blobB64(shBlob),directory:'CACHE'});await P.Share.share({text:t,files:[w.uri],dialogTitle:'Compartir producto'})}
-  else{const f=new File([shBlob],shName(),{type:'image/jpeg'});if(!navigator.canShare({files:[f]}))throw new Error('no');await navigator.share({files:[f],text:t})}
-  toast('Si la red no pegó el texto, mantén presionado y elige Pegar.');
- }catch(e){const m=String(e&&(e.name||e.message)||e);if(/abort|cancel/i.test(m))return;toast('No se pudo compartir desde aquí. Usa Guardar imagen.',true)}
+  if(IS_CAP){const P=window.Capacitor.Plugins,uris=[];for(let i=0;i<n.length;i++){const w=await P.Filesystem.writeFile({path:n[i],data:await blobB64(shBlobs[i]),directory:'CACHE'});uris.push(w.uri)}
+   await P.Share.share({text:shList.length===1?t:undefined,files:uris,dialogTitle:shList.length===1?'Compartir producto':'Compartir productos'})}
+  else{const fs=shBlobs.map((b,i)=>new File([b],n[i],{type:'image/jpeg'}));if(!navigator.canShare({files:fs}))throw new Error('no');await navigator.share(shList.length===1?{files:fs,text:t}:{files:fs})}
+  toast(shList.length===1?'Si la red no pegó el texto, mantén presionado y elige Pegar.':'Listo. El texto quedó copiado por si lo quieres pegar.');
+ }catch(e){const m=String(e&&(e.name||e.message)||e);if(/abort|cancel/i.test(m))return;toast('No se pudo compartir desde aquí. Usa Guardar imágenes.',true)}
 });
 
 /* ---------- actualizaciones automáticas ---------- */
