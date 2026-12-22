@@ -780,7 +780,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.7.1';
+const APP_VERSION='1.7.2';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -1150,7 +1150,7 @@ $('#inv-sel-del').addEventListener('click',async()=>{
  toast(`${list.length} producto${list.length===1?' eliminado':'s eliminados'}`,false,'Deshacer',()=>{saved.forEach(([i,p])=>{if(!byId(p.id))db.products.splice(Math.min(i,db.products.length),0,p)});commit(...saved.map(([,p])=>({t:'product',p})));renderAll()});
 });
 const thumbHTML=p=>p.img?`<img class="thumb" src="${p.img}" alt="">`:'<span class="thumb" aria-hidden="true">Sin foto</span>';
-const NEW='__new',NEW_N=20;
+const NEW='__new',NEW_N=60;
 // los productos nuevos se agregan al final (aquí y en la hoja de Google), así que el orden es el de llegada
 const recentIdx=()=>{const m=new Map();db.products.forEach((p,i)=>m.set(p.id,i));return m};
 const isRecent=(p,m)=>m.get(p.id)>=db.products.length-NEW_N;
@@ -1235,7 +1235,7 @@ function renderResults(){
  const q=$('#pos-q').value.trim().toLowerCase();
  $('#pos-chips').innerHTML=chipsHTML(posCat,'pos');
  const RI=recentIdx(),list=db.products.filter(p=>(!posCat||(posCat===NEW?isRecent(p,RI):p.cat===posCat))&&(!q||p.name.toLowerCase().includes(q)||p.sku.toLowerCase().includes(q)||(p.bar||'').toLowerCase()===q));
- if(posCat===NEW)list.sort((a,b)=>RI.get(b.id)-RI.get(a.id));list.splice(48);
+ if(posCat===NEW)list.sort((a,b)=>RI.get(b.id)-RI.get(a.id));list.splice(posCat===NEW?NEW_N:48);
  $('#results').innerHTML=list.length?list.map(p=>{const inC=(cart.find(c=>c.id===p.id)||{}).qty||0;return`<button class="pitem" type="button" data-add="${esc(p.id)}" ${p.stock-inC<=0?'disabled':''}>
   ${p.img?`<img src="${p.img}" alt="" loading="lazy">`:''}<small>${esc(p.sku)} · ${esc(p.cat)}</small><span class="pn">${esc(p.name)}</span>
   <span class="pp num">${esc(fm(p.price))}</span><small><i class="dot ${lvl(p)}"></i> ${p.stock<=0?'Agotado':esc(p.stock-inC)+' disponibles'}</small></button>`}).join('')
