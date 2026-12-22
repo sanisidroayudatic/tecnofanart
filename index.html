@@ -17,7 +17,7 @@
 /* Cargador de Tecnofanart: abre la actualización descargada si es más nueva que la instalada;
    si esa actualización no terminó de abrir la última vez, vuelve a la versión instalada. */
 (function () {
-  var BUNDLED = '1.7.1';
+  var BUNDLED = '1.7.2';
   function newer(a, b) {
     a = String(a || '').split('.').map(Number); b = String(b || '').split('.').map(Number);
     for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
