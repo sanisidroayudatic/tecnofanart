@@ -150,7 +150,9 @@ button.plink{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;m
 button.plink:hover .pname,button.plink:focus-visible .pname{color:var(--ac);text-decoration:underline}
 button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:8px}
 .bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--sf)}
-.bulk.on{border-color:var(--r);background:light-dark(#fdecec,#2a1218)}
+.bulk.on{position:sticky;top:calc(var(--hh,72px) + 8px);z-index:4;border-color:var(--ac);background:light-dark(#e9f1ff,#101d42);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.pgrid.picking .pc-share{display:none}
+.pgrid.picking .pcard{-webkit-user-select:none;user-select:none}
 .bulk b{margin-right:auto}
 #ask-m{white-space:pre-line}
 .pk{width:22px;height:22px;min-height:22px;margin:0;accent-color:var(--ac);cursor:pointer}
@@ -424,11 +426,11 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="seg" role="group" aria-label="Cómo ver el inventario"><button type="button" data-invview="grid">Tarjetas</button><button type="button" data-invview="list">Lista</button></div>
    </div>
    <div class="chips" id="inv-chips" role="group" aria-label="Filtrar por categoría"></div>
-   <div class="bulk adm" id="inv-bulk"><label class="chk" style="min-height:36px;border:0;background:none;padding:0"><input type="checkbox" class="pk" id="inv-all"> <span id="inv-all-t">Seleccionar todos</span></label><b id="inv-sel-n"></b><button class="btn sm" type="button" id="inv-sel-clear" hidden>Quitar selección</button><button class="btn sm pri" type="button" id="inv-sel-share" hidden>Compartir seleccionados</button><button class="btn sm dan" type="button" id="inv-sel-del" hidden>Eliminar seleccionados</button></div>
+   <div class="bulk" id="inv-bulk"><label class="chk" style="min-height:36px;border:0;background:none;padding:0"><input type="checkbox" class="pk" id="inv-all"> <span id="inv-all-t">Seleccionar todos</span></label><b id="inv-sel-n"></b><button class="btn sm" type="button" id="inv-sel-mode">Seleccionar varios</button><button class="btn sm" type="button" id="inv-sel-clear" hidden>Cancelar</button><button class="btn sm pri" type="button" id="inv-sel-share" hidden>Compartir seleccionados</button><button class="btn sm dan adm" type="button" id="inv-sel-del" hidden>Eliminar seleccionados</button></div>
    <div class="pgrid" id="inv-grid"></div>
    <div class="card scroll" style="padding:4px 8px" id="inv-listbox">
     <table class="stack" id="inv-table">
-     <thead><tr><th class="adm">Elegir</th><th>Estado</th><th>Código</th><th>Producto</th><th>Categoría</th><th class="r adm">Costo</th><th class="r">Venta</th><th class="r adm">Margen</th><th class="r">Stock</th><th class="r">Acciones</th></tr></thead>
+     <thead><tr><th>Elegir</th><th>Estado</th><th>Código</th><th>Producto</th><th>Categoría</th><th class="r adm">Costo</th><th class="r">Venta</th><th class="r adm">Margen</th><th class="r">Stock</th><th class="r">Acciones</th></tr></thead>
      <tbody id="inv-body"></tbody>
     </table>
    </div>
@@ -778,7 +780,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.7.0';
+const APP_VERSION='1.7.1';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -1090,7 +1092,7 @@ function renderInv(){
  $('#inv-sub').textContent=`${db.products.length} productos · ${db.products.filter(p=>lvl(p)==='r').length} con stock bajo`;
  [...pickSel].forEach(id=>{if(!byId(id))pickSel.delete(id)});invVisible=rows.map(p=>p.id);
  $('#inv-body').innerHTML=rows.length?rows.map(p=>{const m=p.price?Math.round((p.price-p.cost)/p.price*100):0;const on=pickSel.has(p.id);return`<tr class="${on?'sel':''}">
-  <td class="adm"><input type="checkbox" class="pk" data-pk="${esc(p.id)}" ${on?'checked':''} aria-label="Seleccionar ${esc(p.name)}"></td>
+  <td data-l="Elegir"><input type="checkbox" class="pk" data-pk="${esc(p.id)}" ${on?'checked':''} aria-label="Seleccionar ${esc(p.name)}"></td>
   <td><span class="tag ${lvl(p)}"><i class="dot ${lvl(p)}"></i>${LV[lvl(p)]}</span></td>
   <td class="num">${esc(p.sku)}${p.bar?`<br><small class="muted">${esc(p.bar)}</small>`:''}</td><td><button class="plink" type="button" data-${isAdmin()?'edit':'share'}="${esc(p.id)}" title="${isAdmin()?'Editar producto':'Compartir producto'}">${thumbHTML(p)}<span class="pname">${esc(p.name)}</span></button></td><td>${esc(p.cat)}</td>
   <td class="r num adm">${esc(fm(p.cost))}</td><td class="r num">${esc(fm(p.price))}</td><td class="r num adm">${m}%</td>
@@ -1107,7 +1109,7 @@ function renderInvGrid(rows){
  if(!grid)return;
  const adm=isAdmin();
  $('#inv-grid').innerHTML=rows.length?rows.map(p=>{const on=pickSel.has(p.id),l=lvl(p);return`<div class="pcard${on?' sel':''}">
-  ${adm?`<label class="pc-pick" title="Seleccionar"><input type="checkbox" class="pk" data-pk="${esc(p.id)}" ${on?'checked':''} aria-label="Seleccionar ${esc(p.name)}"></label>`:''}
+  <label class="pc-pick" title="Seleccionar"><input type="checkbox" class="pk" data-pk="${esc(p.id)}" ${on?'checked':''} aria-label="Seleccionar ${esc(p.name)}"></label>
   <button class="btn sm pc-share" type="button" data-share="${esc(p.id)}" aria-label="Compartir ${esc(p.name)}">Compartir</button>
   <button class="pc-main" type="button" data-${adm?'edit':'share'}="${esc(p.id)}" aria-label="${adm?'Editar':'Ver'} ${esc(p.name)}">
    <span class="pc-img">${p.img?`<img src="${p.img}" alt="" loading="lazy">`:`<img class="ph" src="${MARK}" alt="">`}</span>
@@ -1117,26 +1119,33 @@ function renderInvGrid(rows){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-invview]');if(!b)return;invView=b.dataset.invview;try{localStorage.setItem('tecnofanart.invview',invView)}catch(x){}renderInv()});
 ['#inv-q','#inv-cat','#inv-low'].forEach(s=>$(s).addEventListener('input',renderInv));
-let pickSel=new Set(),invVisible=[];
+let pickSel=new Set(),invVisible=[],selMode=false;
 function paintBulk(){
  const n=pickSel.size,vis=invVisible.length,allOn=vis>0&&invVisible.every(id=>pickSel.has(id));
  $('#inv-all').checked=allOn;$('#inv-all').indeterminate=!allOn&&invVisible.some(id=>pickSel.has(id));$('#inv-all').disabled=!vis;
  $('#inv-all-t').textContent=`Seleccionar todos los que se ven (${vis})`;
- $('#inv-sel-n').textContent=n?`${n} seleccionado${n===1?'':'s'}`:'';
- $('#inv-sel-del').hidden=$('#inv-sel-clear').hidden=$('#inv-sel-share').hidden=!n;
- $('#inv-sel-share').textContent=n?`Compartir ${n}`:'Compartir seleccionados';$('#inv-bulk').classList.toggle('on',n>0);
+ const on=selMode||n>0;$('#inv-sel-n').textContent=n?`${n} seleccionado${n===1?'':'s'}`:on?'Toca los productos que quieras':'';
+ $('#inv-sel-del').hidden=$('#inv-sel-share').hidden=!n;$('#inv-sel-clear').hidden=!on;$('#inv-sel-mode').hidden=on;$('#inv-grid').classList.toggle('picking',on);
+ $('#inv-sel-share').textContent=n?`Compartir ${n}`:'Compartir seleccionados';$('#inv-bulk').classList.toggle('on',on);
  $('#inv-sel-del').textContent=n?`Eliminar ${n} seleccionado${n===1?'':'s'}`:'Eliminar seleccionados';
 }
 ['#inv-body','#inv-grid'].forEach(s=>$(s).addEventListener('change',e=>{const id=e.target.dataset.pk;if(!id)return;e.target.checked?pickSel.add(id):pickSel.delete(id);e.target.closest('tr,.pcard').classList.toggle('sel',e.target.checked);paintBulk()}));
 $('#inv-all').addEventListener('change',e=>{invVisible.forEach(id=>e.target.checked?pickSel.add(id):pickSel.delete(id));renderInv()});
-$('#inv-sel-clear').addEventListener('click',()=>{pickSel.clear();renderInv()});
+$('#inv-sel-clear').addEventListener('click',()=>{selMode=false;pickSel.clear();renderInv()});
+$('#inv-sel-mode').addEventListener('click',()=>{selMode=true;paintBulk()});
+// en modo selección, tocar un producto lo marca en vez de abrirlo; en el celular también sirve mantenerlo presionado
+['#inv-body','#inv-grid'].forEach(s=>{
+ const flip=e=>{const c=e.target.closest('tr,.pcard'),k=c&&c.querySelector('[data-pk]');if(!k)return;e.preventDefault();e.stopPropagation();k.click()};
+ $(s).addEventListener('click',e=>{if((selMode||pickSel.size)&&e.target.closest('.pc-main,.plink'))flip(e)});
+ $(s).addEventListener('contextmenu',e=>{if(matchMedia('(pointer:coarse)').matches&&e.target.closest('.pc-main,.plink')){selMode=true;flip(e);paintBulk()}});
+});
 $('#inv-sel-share').addEventListener('click',()=>{const ids=invOrder([...pickSel]);if(ids.length)shareProducts(ids)});
 $('#inv-sel-del').addEventListener('click',async()=>{
  if(!isAdmin())return;const list=[...pickSel].map(byId).filter(Boolean);if(!list.length)return;
  const names=list.slice(0,5).map(p=>'• '+p.name).join('\n')+(list.length>5?`\n… y ${list.length-5} más`:'');
  if(!await ask(`Eliminar ${list.length} producto${list.length===1?'':'s'}`,`Se eliminarán del inventario:\n${names}\n\nLas ventas registradas se conservan.`,`Eliminar ${list.length}`))return;
  const saved=list.map(p=>[db.products.indexOf(p),p]).sort((a,b)=>a[0]-b[0]);
- const ids=new Set(list.map(p=>p.id));db.products=db.products.filter(p=>!ids.has(p.id));cart=cart.filter(c=>!ids.has(c.id));pickSel.clear();
+ const ids=new Set(list.map(p=>p.id));db.products=db.products.filter(p=>!ids.has(p.id));cart=cart.filter(c=>!ids.has(c.id));pickSel.clear();selMode=false;
  commit(...list.map(p=>({t:'productDel',id:p.id})));renderAll();
  toast(`${list.length} producto${list.length===1?' eliminado':'s eliminados'}`,false,'Deshacer',()=>{saved.forEach(([i,p])=>{if(!byId(p.id))db.products.splice(Math.min(i,db.products.length),0,p)});commit(...saved.map(([,p])=>({t:'product',p})));renderAll()});
 });
