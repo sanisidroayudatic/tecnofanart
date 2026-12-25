@@ -228,6 +228,9 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 @keyframes pbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media(max-width:600px){.posbar{flex-wrap:wrap;row-gap:8px}.posbar .pb-actions{width:100%}.posbar .pb-actions .btn{flex:1}.posbar{gap:10px;padding:8px 8px 8px 12px}.posbar .pb-total{font-size:19px}.posbar .btn{padding:0 12px}}
 .cline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ldisc{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.ldisc input{width:78px;min-height:40px;padding:0 8px}.ldisc select{width:56px;min-height:40px;padding:0 6px}.ldisc b{margin-left:auto;color:var(--g)}
+.lold{font-weight:400;font-size:12px;color:var(--mute);text-decoration:line-through;display:block}
 .qty{display:flex;align-items:center;gap:4px}
 .qty button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:18px}
 .qty input{width:56px;text-align:center;min-height:40px;padding:0 4px}
@@ -235,7 +238,7 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 .tot{display:grid;gap:8px;margin-top:14px}
 .tot div{display:flex;justify-content:space-between;gap:10px}
 .tot .big{font:700 30px "Space Grotesk",sans-serif;border-top:1px solid var(--line);padding-top:10px}
-.disc{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;margin-top:14px}
+.disc{display:grid;align-items:end;grid-template-columns:minmax(0,1fr) 92px;gap:8px;margin-top:14px}
 details.cust{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 details.cust summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 details.cust .g3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding-bottom:12px}
@@ -458,7 +461,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
      <h3>Venta actual</h3>
      <div id="cart"></div>
      <div class="disc">
-      <label>Descuento (opcional)<input id="disc" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+      <label>Descuento al total<input id="disc" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
       <label>Tipo<select id="disc-t"><option value="pct">%</option><option value="abs">$</option></select></label>
      </div>
      <details class="cust" id="cust">
@@ -624,6 +627,10 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <h3>Pedido actual</h3>
   <p class="muted" id="od-n" style="margin:4px 0 12px"></p>
   <div id="od-list"></div>
+  <div class="disc" style="margin-top:12px">
+   <label>Descuento al total<input id="od-dv" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+   <label>Tipo<select id="od-dt"><option value="pct">%</option><option value="abs">$</option></select></label>
+  </div>
   <div class="od-tot">
    <div><span class="muted">Subtotal</span><b class="num" id="od-sub"></b></div>
    <div id="od-disc-row"><span class="muted">Descuento</span><b class="num" id="od-disc"></b></div>
@@ -780,7 +787,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.7.2';
+const APP_VERSION='1.8.0';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -816,15 +823,18 @@ function demoData(){
  });
  return{products:P,sales,seq:n};
 }
+const discOf=(base,d)=>Math.round(d.t==='pct'?base*Math.min(100,Math.max(0,d.v||0))/100:Math.min(base,Math.max(0,d.v||0)));
+const discTxt=d=>d.v?(d.t==='pct'?d.v+'%':fm(d.v)):'';
+const lineNet=i=>i.price*i.qty-(i.disc||0),genDisc=s=>(s.disc||0)-(s.idisc||0),netSub=s=>s.sub-(s.idisc||0);
+const lineDisc=i=>i.disc?`Descuento${i.discLabel?' '+i.discLabel:''}: −${fm(i.disc)}`:'';
 function calc(items,disc){
- const sub=items.reduce((a,i)=>a+i.price*i.qty,0);
- let d=disc.t==='pct'?sub*Math.min(100,Math.max(0,disc.v||0))/100:Math.min(sub,Math.max(0,disc.v||0));
- d=Math.round(d);
- return{sub,disc:d,total:sub-d,cost:items.reduce((a,i)=>a+i.cost*i.qty,0)};
+ // sub: sin descuentos · idisc: descuentos por producto · gdisc: descuento al total (sobre lo ya rebajado) · disc: la suma
+ const sub=items.reduce((a,i)=>a+i.price*i.qty,0),idisc=items.reduce((a,i)=>a+(i.disc||0),0),gdisc=discOf(sub-idisc,disc),d=idisc+gdisc;
+ return{sub,idisc,gdisc,disc:d,total:sub-d,cost:items.reduce((a,i)=>a+i.cost*i.qty,0)};
 }
 function mkSale(items,disc,method,ts,n,seller,customer,cash){
  const c=calc(items,disc);
- const s={id:uid(),n,ts,items,sub:c.sub,disc:c.disc,discLabel:disc.v?(disc.t==='pct'?disc.v+'%':fm(disc.v)):'',total:c.total,profit:c.total-c.cost,method,seller,customer:customer||{}};
+ const s={id:uid(),n,ts,items,sub:c.sub,disc:c.disc,...(c.idisc?{idisc:c.idisc}:{}),discLabel:discTxt(disc),total:c.total,profit:c.total-c.cost,method,seller,customer:customer||{}};
  if(cash)s.cash=cash;
  return s;
 }
@@ -1255,20 +1265,27 @@ function setQty(id,q){
  else c.qty=q;
  renderCart();renderResults();
 }
-const cartItems=()=>cart.map(c=>{const p=byId(c.id);return{id:p.id,sku:p.sku,name:p.name,qty:c.qty,price:p.price,cost:p.cost}});
+const cartItems=()=>cart.map(c=>{const p=byId(c.id),d={v:c.dv||0,t:c.dt||'pct'},m=discOf(p.price*c.qty,d);return{id:p.id,sku:p.sku,name:p.name,qty:c.qty,price:p.price,cost:p.cost,...(m?{disc:m,discLabel:d.t==='pct'?discTxt(d):''}:{})}});
+function discErr(){
+ const c=cart.find(x=>(x.dt||'pct')==='pct'&&x.dv>100),d=discVal();
+ return c?`El descuento de "${byId(c.id)?.name||'un producto'}" no puede superar el 100%. Si es un valor en pesos, cambia % por $.`:d.t==='pct'&&d.v>100?'El descuento al total no puede superar el 100%. Si es un valor en pesos, cambia % por $.':''}
 const discVal=()=>({v:Math.max(0,+$('#disc').value||0),t:$('#disc-t').value});
 const payVal=()=>$('input[name=pay]:checked').value;
 const ODPAY={Fiado:'pendiente',Separado:'separado'};
-function renderCart(){
- cart=cart.filter(c=>byId(c.id));
- $('#cart').innerHTML=$('#od-list').innerHTML=cart.length?cart.map(c=>{const p=byId(c.id);return`<div class="cline">
+// keep===true: solo recalcula valores, sin volver a dibujar las líneas (para no perder el campo donde se escribe)
+function renderCart(keep){
+ cart=cart.filter(c=>byId(c.id));const its=new Map(cartItems().map(i=>[i.id,i]));
+ const tot=i=>(i.disc?`<span class="lold">${esc(fm(i.price*i.qty))}</span>`:'')+esc(fm(lineNet(i))),off=i=>i.disc?'− '+esc(fm(i.disc)):'';
+ if(keep===true){$$('[data-ltot]').forEach(e=>{const i=its.get(e.dataset.ltot);if(i)e.innerHTML=tot(i)});$$('[data-loff]').forEach(e=>{const i=its.get(e.dataset.loff);if(i)e.innerHTML=off(i)})}
+ else $('#cart').innerHTML=$('#od-list').innerHTML=cart.length?cart.map(c=>{const p=byId(c.id);return`<div class="cline">
   <div><b>${esc(p.name)}</b><br><small class="muted">${esc(p.sku)} · ${esc(fm(p.price))} c/u</small></div>
-  <b class="num" style="text-align:right">${esc(fm(p.price*c.qty))}</b>
+  <b class="num" style="text-align:right" data-ltot="${esc(p.id)}">${tot(its.get(p.id))}</b>
   <div class="qty"><button type="button" data-dec="${esc(p.id)}" aria-label="Quitar una unidad">−</button><input type="number" min="1" max="${esc(p.stock)}" value="${c.qty}" data-q="${esc(p.id)}" aria-label="Cantidad"><button type="button" data-inc="${esc(p.id)}" aria-label="Agregar una unidad">+</button></div>
-  <button class="rm" type="button" data-rm="${esc(p.id)}">Quitar</button></div>`}).join('')
+  <button class="rm" type="button" data-rm="${esc(p.id)}">Quitar</button>
+  <div class="ldisc"><span class="muted">Descuento</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${c.dv||''}" data-dv="${esc(p.id)}" aria-label="Descuento de ${esc(p.name)}"><select data-dt="${esc(p.id)}" aria-label="Tipo de descuento de ${esc(p.name)}"><option value="pct">%</option><option value="abs" ${c.dt==='abs'?'selected':''}>$</option></select><b class="num" data-loff="${esc(p.id)}">${off(its.get(p.id))}</b></div></div>`}).join('')
   :'<p class="empty" style="padding:20px 0">Carrito vacío. Toca un producto para agregarlo.</p>';
  const k=calc(cartItems(),discVal());
- $('#t-sub').textContent=fm(k.sub);$('#t-disc').textContent=k.disc?'− '+fm(k.disc):fm(0);$('#t-tot').textContent=fm(k.total);
+ $('#t-sub').textContent=fm(k.sub-k.idisc);$('#t-disc').textContent=k.gdisc?'− '+fm(k.gdisc):fm(0);$('#t-tot').textContent=fm(k.total);
  const odPay=ODPAY[payVal()];$('#checkout').textContent=odPay?(odPay==='pendiente'?'Guardar como fiado':'Guardar separado'):'Confirmar y facturar';$('#cart-order').hidden=!!odPay;
  const cashOn=payVal()==='Efectivo';$('#cash-row').style.display=cashOn?'grid':'none';
  const cash=+$('#cash').value||0;
@@ -1276,7 +1293,8 @@ function renderCart(){
  $('#change').style.color=cash&&cash<k.total?'var(--r)':'';
  $('#checkout').disabled=!cart.length;$('#pos-err').textContent='';
  const units=cart.reduce((a,c)=>a+c.qty,0);$('#posbar').hidden=!cart.length;
- $('#od-sub').textContent=fm(k.sub);$('#od-disc').textContent=k.disc?'− '+fm(k.disc):fm(0);$('#od-disc-row').hidden=!k.disc;$('#od-total').textContent=fm(k.total);
+ $('#od-sub').textContent=fm(k.sub-k.idisc);$('#od-disc').textContent=k.gdisc?'− '+fm(k.gdisc):fm(0);$('#od-disc-row').hidden=!k.gdisc;
+ [['#od-dv','#disc'],['#od-dt','#disc-t']].forEach(([a,b])=>{if($(a).value!==$(b).value)$(a).value=$(b).value});$('#od-total').textContent=fm(k.total);
  $('#od-n').textContent=`${cart.length} producto${cart.length===1?'':'s'} · ${units} und`;
  if(!cart.length&&$('#oddlg').open)$('#oddlg').close();
  if(cart.length){$('#pb-count').textContent=`${cart.length} producto${cart.length===1?'':'s'} · ${units} und${k.disc?' · desc. '+fm(k.disc):''}`;
@@ -1295,6 +1313,10 @@ $('#pos-q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDe
 ['#disc','#disc-t','#cash'].forEach(s=>$(s).addEventListener('input',renderCart));
 $$('input[name=pay]').forEach(r=>r.addEventListener('change',renderCart));
 ['#cart','#od-list'].forEach(s=>$(s).addEventListener('change',e=>{const id=e.target.dataset.q;if(id)setQty(id,+e.target.value)}));
+[['#od-dv','#disc'],['#od-dt','#disc-t']].forEach(([a,b])=>$(a).addEventListener('input',()=>{$(b).value=$(a).value;renderCart(true)}));
+['#cart','#od-list'].forEach(s=>$(s).addEventListener('input',e=>{const t=e.target,id=t.dataset.dv||t.dataset.dt,c=id&&cart.find(x=>x.id===id);if(!c)return;
+ if(t.dataset.dv)c.dv=Math.max(0,+t.value||0);else c.dt=t.value;
+ $$('[data-dv],[data-dt]').forEach(o=>{if(o!==t&&(t.dataset.dv?o.dataset.dv:o.dataset.dt)===id)o.value=t.value});renderCart(true)}));
 function resetSale(){cart=[];['#disc','#cash','#pos-q','#c-name','#c-doc','#c-phone'].forEach(s=>$(s).value='');$('#cust').open=false}
 $('#cart-clear').addEventListener('click',()=>{resetSale();renderCart();renderResults()});
 $('#checkout').addEventListener('click',()=>{
@@ -1303,7 +1325,7 @@ $('#checkout').addEventListener('click',()=>{
  const short=cart.map(c=>({c,p:byId(c.id)})).filter(x=>!x.p||x.c.qty>x.p.stock);
  if(short.length){$('#pos-err').textContent='Stock insuficiente para: '+short.map(x=>x.p?`${x.p.name} (hay ${x.p.stock})`:'producto eliminado').join(', ');return}
  const items=cartItems(),d=discVal();
- if(d.t==='pct'&&d.v>100){$('#pos-err').textContent='El descuento no puede superar el 100%.';return}
+ {const m=discErr();if(m){$('#pos-err').textContent=m;return}}
  const k=calc(items,d),method=payVal(),cash=+$('#cash').value||0;
  if(method==='Efectivo'&&cash&&cash<k.total){$('#pos-err').textContent='El efectivo recibido es menor que el total.';return}
  db.seq=Math.max(db.seq||0,...db.sales.map(s=>s.n),0)+1;
@@ -1350,7 +1372,7 @@ function startOrder(type){if(typeof type!=='string')type='separado';
  if($('#oddlg').open)$('#oddlg').close();
  const short=cart.map(c=>({c,p:byId(c.id)})).filter(x=>!x.p||x.c.qty>x.p.stock);
  if(short.length){$('#pos-err').textContent='Stock insuficiente para: '+short.map(x=>x.p?`${x.p.name} (hay ${x.p.stock})`:'producto eliminado').join(', ');return}
- const d=discVal();if(d.t==='pct'&&d.v>100){$('#pos-err').textContent='El descuento no puede superar el 100%.';return}
+ const d=discVal(),dm=discErr();if(dm){if($('#oddlg').open)toast(dm,true);$('#pos-err').textContent=dm;return}
  if(oldServer()){$('#pos-err').textContent='Para guardar pedidos hay que actualizar el código del servidor de Google (ver la sección Pedidos).';return}
  const k=calc(cartItems(),d);
  $('#ord-sum').textContent=`${cart.length} producto${cart.length===1?'':'s'} · Total ${fm(k.total)}`;
@@ -1367,7 +1389,7 @@ $('#ord-form').addEventListener('submit',e=>{
  const items=cartItems(),d=discVal(),k=calc(items,d),amt=Math.round(+$('#ord-pay').value||0);
  if(amt<0||amt>k.total){err.textContent=`El abono debe estar entre $ 0 y ${fm(k.total)}.`;return}
  const type=document.querySelector('[name=otype]:checked').value,now=Date.now();
- const o={id:uid(),n:Math.max(0,...db.orders.map(x=>+x.n||0))+1,ts:now,type,items,dsc:d,sub:k.sub,disc:k.disc,discLabel:d.v?(d.t==='pct'?d.v+'%':fm(d.v)):'',total:k.total,
+ const o={id:uid(),n:Math.max(0,...db.orders.map(x=>+x.n||0))+1,ts:now,type,items,dsc:d,sub:k.sub,disc:k.disc,...(k.idisc?{idisc:k.idisc}:{}),discLabel:discTxt(d),total:k.total,
   customer:{name,doc:$('#ord-doc').value.trim(),phone:$('#ord-phone').value.trim()},note:$('#ord-note').value.trim(),seller:{id:me.id,name:me.name},
   pays:amt?[{id:uid(),ts:now,amount:amt,method:$('#ord-method').value,by:me.name}]:[],status:'abierto'};
  items.forEach(i=>{byId(i.id).stock-=i.qty});
@@ -1381,7 +1403,7 @@ function paintOrder(){
  const open=o.status==='abierto',due=odDue(o),c=o.customer||{};
  $('#op-t').textContent=`${odNum(o)} · ${c.name||'Sin nombre'}`;$('#op-tag').innerHTML=odTag(o);
  $('#op-sub').textContent=[fdl(o.ts),c.phone&&'WhatsApp '+c.phone,c.doc&&'Doc. '+c.doc,o.seller?.name&&'Atendió '+o.seller.name,o.note&&'Nota: '+o.note].filter(Boolean).join(' · ');
- $('#op-items').innerHTML=o.items.map(i=>`<div><span>${esc(i.qty)}× ${esc(i.name)}</span><b class="num">${esc(fm(i.qty*i.price))}</b></div>`).join('')+(o.disc?`<div><span class="muted">Descuento ${esc(o.discLabel)}</span><b class="num">− ${esc(fm(o.disc))}</b></div>`:'');
+ $('#op-items').innerHTML=o.items.map(i=>`<div><span>${esc(i.qty)}× ${esc(i.name)}${i.disc?`<br><small class="muted">${esc(lineDisc(i))}</small>`:''}</span><b class="num">${esc(fm(lineNet(i)))}</b></div>`).join('')+(genDisc(o)?`<div><span class="muted">Descuento al total ${esc(o.discLabel)}</span><b class="num">− ${esc(fm(genDisc(o)))}</b></div>`:'');
  $('#op-total').textContent=fm(o.total);$('#op-paid').textContent=fm(odPaid(o));$('#op-due').textContent=fm(due);
  $('#op-pays').innerHTML=(o.pays||[]).length?o.pays.map(x=>`<li><span>${esc(fdl(x.ts))} · ${esc(x.method)}${x.by?' · '+esc(x.by):''}</span><b class="num">${esc(fm(x.amount))}</b></li>`).join(''):'<li><span class="muted">Sin abonos todavía.</span></li>';
  $('#op-payf').hidden=!open||due<=0;$('#op-cancel').hidden=!open||!isAdmin();
@@ -1422,8 +1444,8 @@ $('#op-cancel').addEventListener('click',async()=>{
 });
 $('#op-wa').addEventListener('click',()=>{
  const o=db.orders.find(x=>x.id===curOrd);if(!o)return;const c=o.customer||{};
- const L=[`*${(db.store.name||'Tecnofanart').toUpperCase()}*`,`Pedido *${odNum(o)}* · ${odState(o)}`,`Cliente: ${c.name||''}`,'',...o.items.map(i=>`${i.qty} x ${i.name} — ${fm(i.qty*i.price)}`)];
- if(o.disc)L.push(`Descuento: −${fm(o.disc)}`);
+ const L=[`*${(db.store.name||'Tecnofanart').toUpperCase()}*`,`Pedido *${odNum(o)}* · ${odState(o)}`,`Cliente: ${c.name||''}`,'',...o.items.map(i=>`${i.qty} x ${i.name} — ${fm(lineNet(i))}${i.disc?` (${lineDisc(i)})`:''}`)];
+ if(genDisc(o))L.push(`Descuento al total: −${fm(genDisc(o))}`);
  L.push('',`Total: *${fm(o.total)}*`);
  (o.pays||[]).forEach(x=>L.push(`Abono ${new Date(x.ts).toLocaleDateString('es-CO')}: ${fm(x.amount)} (${x.method})`));
  L.push(`Saldo pendiente: *${fm(odDue(o))}*`);if(o.note)L.push('Nota: '+o.note);
@@ -1438,10 +1460,10 @@ function invoiceText(s,wa){
  L.push('','Factura de venta '+B(fvNum(s)),'Fecha: '+fdl(s.ts),'Atendido por: '+sellerName(s));
  if(c.name)L.push('Cliente: '+c.name+(c.doc?' · '+c.doc:''));else if(c.doc)L.push('Cliente: '+c.doc);
  L.push('------------------------------');
- s.items.forEach(i=>L.push(`${i.qty} x ${i.name}`,`   ${fm(i.price)} c/u = ${fm(i.qty*i.price)}`));
- L.push('------------------------------','Subtotal: '+fm(s.sub));
- if(s.disc)L.push('Descuento'+(s.discLabel?' ('+s.discLabel+')':'')+': -'+fm(s.disc));
- L.push(B('TOTAL: '+fm(s.total)),'Pago: '+s.method);
+ s.items.forEach(i=>L.push(`${i.qty} x ${i.name}`,`   ${fm(i.price)} c/u = ${fm(i.qty*i.price)}`,...(i.disc?[`   ${lineDisc(i)} = ${fm(lineNet(i))}`]:[])));
+ L.push('------------------------------','Subtotal: '+fm(netSub(s)));
+ if(genDisc(s))L.push('Descuento'+(s.discLabel?' ('+s.discLabel+')':'')+': -'+fm(genDisc(s)));
+ L.push(B('TOTAL: '+fm(s.total)),...(s.idisc?['Ahorro total: '+fm(s.disc)]:[]),'Pago: '+s.method);
  if(s.cash)L.push('Recibido: '+fm(s.cash),'Cambio: '+fm(s.cash-s.total));
  if(st.foot)L.push('',st.foot);
  return L.join('\n');
@@ -1455,11 +1477,12 @@ function invoiceHTML(s){
   <div><span>Atendido por</span>${esc(sellerName(s))}</div>
   <div><span>Método de pago</span>${esc(s.method)}</div>${c.phone?`<div><span>WhatsApp</span>${esc(c.phone)}</div>`:''}</div>
   <table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Valor u.</th><th class="r">Total</th></tr></thead><tbody>
-  ${s.items.map(i=>`<tr><td>${esc(i.name)}<br><small style="color:#6b7280">${esc(i.sku)}</small></td><td class="r num">${i.qty}</td><td class="r num">${esc(fm(i.price))}</td><td class="r num">${esc(fm(i.qty*i.price))}</td></tr>`).join('')}
+  ${s.items.map(i=>`<tr><td>${esc(i.name)}<br><small style="color:#6b7280">${esc(i.sku)}</small>${i.disc?`<br><small style="color:#15803d;font-weight:600">${esc(lineDisc(i))}</small>`:''}</td><td class="r num">${i.qty}</td><td class="r num">${esc(fm(i.price))}</td><td class="r num">${esc(fm(lineNet(i)))}</td></tr>`).join('')}
   </tbody></table>
-  <div class="tt"><div><span>Subtotal</span><span class="num">${esc(fm(s.sub))}</span></div>
-  ${s.disc?`<div><span>Descuento${s.discLabel?' ('+esc(s.discLabel)+')':''}</span><span class="num">−${esc(fm(s.disc))}</span></div>`:''}
+  <div class="tt"><div><span>Subtotal</span><span class="num">${esc(fm(netSub(s)))}</span></div>
+  ${genDisc(s)?`<div><span>Descuento${s.discLabel?' ('+esc(s.discLabel)+')':''}</span><span class="num">−${esc(fm(genDisc(s)))}</span></div>`:''}
   <div class="big"><span>Total</span><span class="num">${esc(fm(s.total))}</span></div>
+  ${s.idisc?`<div><span>Ahorro total</span><span class="num">${esc(fm(s.disc))}</span></div>`:''}
   ${s.cash?`<div><span>Recibido</span><span class="num">${esc(fm(s.cash))}</span></div><div><span>Cambio</span><span class="num">${esc(fm(s.cash-s.total))}</span></div>`:''}</div>
   ${st.foot?`<div class="ft">${esc(st.foot)}</div>`:''}</div>`;
 }
@@ -1479,7 +1502,7 @@ $('#fv-print').addEventListener('click',()=>{try{window.print()}catch(e){}setTim
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})}
 async function invoiceCanvas(s){
  const st=db.store,c=s.customer||{},W=640,S=2,font='Inter, system-ui, sans-serif',head='"Space Grotesk", Inter, sans-serif';
- const H=200+92+40+s.items.length*46+(s.disc?28:0)+(s.cash?56:0)+70+(st.foot?54:0)+20;
+ const H=200+92+40+s.items.length*46+(genDisc(s)?28:0)+(s.idisc?28:0)+(s.cash?56:0)+70+(st.foot?54:0)+36;
  const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;const x=cv.getContext('2d');x.scale(S,S);
  const T=(t,X,Y,o={})=>{x.font=o.f||`400 14px ${font}`;x.fillStyle=o.c||'#111827';x.textAlign=o.a||'left';x.fillText(t,X,Y)};
  const fit=(t,w,f)=>{x.font=f;if(x.measureText(t).width<=w)return t;while(t.length&&x.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
@@ -1497,12 +1520,13 @@ async function invoiceCanvas(s){
  y+=40;x.fillStyle='#f3f5fa';x.fillRect(0,y,W,34);
  const hf=`600 12px ${font}`;T('Producto',24,y+22,{f:hf,c:'#6b7280'});T('Cant.',380,y+22,{f:hf,c:'#6b7280',a:'right'});T('Valor u.',490,y+22,{f:hf,c:'#6b7280',a:'right'});T('Total',W-24,y+22,{f:hf,c:'#6b7280',a:'right'});
  y+=34;
- s.items.forEach(i=>{T(fit(i.name,310,`500 14px ${font}`),24,y+20,{f:`500 14px ${font}`});T(i.sku,24,y+37,{f:`400 12px ${font}`,c:'#6b7280'});
-  T(String(i.qty),380,y+26,{});T(fm(i.price),490,y+26,{a:'right'});T(fm(i.qty*i.price),W-24,y+26,{a:'right',f:`600 14px ${font}`});
+ s.items.forEach(i=>{T(fit(i.name,310,`500 14px ${font}`),24,y+20,{f:`500 14px ${font}`});T(fit(i.disc?lineDisc(i):i.sku,310,`${i.disc?600:400} 12px ${font}`),24,y+37,{f:`${i.disc?600:400} 12px ${font}`,c:i.disc?'#15803d':'#6b7280'});
+  T(String(i.qty),380,y+26,{});T(fm(i.price),490,y+26,{a:'right'});T(fm(lineNet(i)),W-24,y+26,{a:'right',f:`600 14px ${font}`});
   y+=46;x.fillStyle='#eef0f4';x.fillRect(24,y-1,W-48,1)});
  y+=26;const row=(l,v,o={})=>{T(l,380,y,{f:o.f||`400 14px ${font}`,c:o.c||'#4b5563'});T(v,W-24,y,{a:'right',f:o.f||`500 14px ${font}`,c:o.c||'#111827'});y+=28};
- row('Subtotal',fm(s.sub));if(s.disc)row('Descuento'+(s.discLabel?' ('+s.discLabel+')':''),'−'+fm(s.disc));
+ row('Subtotal',fm(netSub(s)));if(genDisc(s))row('Descuento'+(s.discLabel?' ('+s.discLabel+')':''),'−'+fm(genDisc(s)));
  y+=6;row('Total',fm(s.total),{f:`700 22px ${head}`,c:'#1557ff'});
+ if(s.idisc)row('Ahorro total',fm(s.disc),{c:'#15803d'});
  if(s.cash){row('Recibido',fm(s.cash));row('Cambio',fm(s.cash-s.total))}
  if(st.foot){y+=8;x.strokeStyle='#d1d5db';x.setLineDash([5,4]);x.beginPath();x.moveTo(24,y);x.lineTo(W-24,y);x.stroke();T(fit(st.foot,W-48,`500 14px ${font}`),W/2,y+30,{f:`500 14px ${font}`,c:'#4b5563',a:'center'})}
  return cv;
@@ -1741,9 +1765,9 @@ $('#imp').addEventListener('change',async e=>{
    const withUsers=Array.isArray(d.users)&&d.users.some(u=>u&&u.role==='admin'&&u.active);
    if(!await ask('Restaurar respaldo',`Se reemplazarán los datos actuales por ${d.products.length} productos y ${d.sales.length} ventas del archivo.${withUsers?' También se restaurarán los usuarios y tendrás que volver a iniciar turno.':' Los usuarios actuales se conservan.'}`,'Restaurar'))return;
    db={products:d.products.map(p=>({id:str(p.id||uid()),sku:str(p.sku),name:str(p.name),cat:str(p.cat||'Sin categoría'),cost:+p.cost||0,price:+p.price||0,stock:Math.floor(+p.stock||0),min:Math.floor(+p.min||0),...(p.bar?{bar:str(p.bar)}:{}),...(typeof p.img==='string'&&p.img.startsWith('data:image/')?{img:p.img}:{}),...(p.demo?{demo:true}:{})})),
-    sales:d.sales.filter(s=>s&&Array.isArray(s.items)&&isFinite(+s.ts)).map(s=>({id:str(s.id||uid()),n:+s.n||0,ts:+s.ts,total:+s.total||0,profit:+s.profit||0,sub:+s.sub||0,disc:+s.disc||0,discLabel:str(s.discLabel),method:str(s.method),cash:+s.cash||0,...(s.demo?{demo:true}:{}),
+    sales:d.sales.filter(s=>s&&Array.isArray(s.items)&&isFinite(+s.ts)).map(s=>({id:str(s.id||uid()),n:+s.n||0,ts:+s.ts,total:+s.total||0,profit:+s.profit||0,sub:+s.sub||0,disc:+s.disc||0,...(+s.idisc?{idisc:+s.idisc}:{}),discLabel:str(s.discLabel),method:str(s.method),cash:+s.cash||0,...(s.demo?{demo:true}:{}),
      seller:s.seller?{id:str(s.seller.id),name:str(s.seller.name)}:null,customer:{name:str(s.customer?.name),doc:str(s.customer?.doc),phone:str(s.customer?.phone)},
-     items:s.items.map(i=>({id:str(i.id),sku:str(i.sku),name:str(i.name),qty:+i.qty||0,price:+i.price||0,cost:+i.cost||0}))})),
+     items:s.items.map(i=>({id:str(i.id),sku:str(i.sku),name:str(i.name),qty:+i.qty||0,price:+i.price||0,cost:+i.cost||0,...(+i.disc?{disc:+i.disc,discLabel:str(i.discLabel)}:{})}))})),
     seq:+d.seq||0,orders:Array.isArray(d.orders)?d.orders:db.orders,
     users:withUsers?d.users.map(u=>({id:str(u.id),name:str(u.name),user:str(u.user),role:u.role==='admin'?'admin':'vendedor',active:!!u.active,pin:str(u.pin),created:+u.created||0})):db.users,
     store:{...db.store,...(d.store&&typeof d.store==='object'?Object.fromEntries(['name','nit','addr','phone','foot'].map(k=>[k,str(d.store[k]??db.store[k])])):{})}};
