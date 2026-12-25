@@ -229,7 +229,7 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 @media(max-width:600px){.posbar{flex-wrap:wrap;row-gap:8px}.posbar .pb-actions{width:100%}.posbar .pb-actions .btn{flex:1}.posbar{gap:10px;padding:8px 8px 8px 12px}.posbar .pb-total{font-size:19px}.posbar .btn{padding:0 12px}}
 .cline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .ldisc{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
-.ldisc input{width:78px;min-height:40px;padding:0 8px}.ldisc select{width:56px;min-height:40px;padding:0 6px}.ldisc b{margin-left:auto;color:var(--g)}
+.ldisc input{width:110px;min-height:40px;padding:0 8px}.ldisc b{margin-left:auto;color:var(--g)}
 .lold{font-weight:400;font-size:12px;color:var(--mute);text-decoration:line-through;display:block}
 .qty{display:flex;align-items:center;gap:4px}
 .qty button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:18px}
@@ -238,7 +238,7 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 .tot{display:grid;gap:8px;margin-top:14px}
 .tot div{display:flex;justify-content:space-between;gap:10px}
 .tot .big{font:700 30px "Space Grotesk",sans-serif;border-top:1px solid var(--line);padding-top:10px}
-.disc{display:grid;align-items:end;grid-template-columns:minmax(0,1fr) 92px;gap:8px;margin-top:14px}
+.disc{display:grid;gap:8px;margin-top:14px}
 details.cust{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 details.cust summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 details.cust .g3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding-bottom:12px}
@@ -461,8 +461,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
      <h3>Venta actual</h3>
      <div id="cart"></div>
      <div class="disc">
-      <label>Descuento al total<input id="disc" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
-      <label>Tipo<select id="disc-t"><option value="pct">%</option><option value="abs">$</option></select></label>
+      <label>Descuento al total ($)<input id="disc" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
      </div>
      <details class="cust" id="cust">
       <summary>Datos del cliente para la factura (opcional)</summary>
@@ -628,8 +627,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <p class="muted" id="od-n" style="margin:4px 0 12px"></p>
   <div id="od-list"></div>
   <div class="disc" style="margin-top:12px">
-   <label>Descuento al total<input id="od-dv" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
-   <label>Tipo<select id="od-dt"><option value="pct">%</option><option value="abs">$</option></select></label>
+   <label>Descuento al total ($)<input id="od-dv" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
   </div>
   <div class="od-tot">
    <div><span class="muted">Subtotal</span><b class="num" id="od-sub"></b></div>
@@ -787,7 +785,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.8.0';
+const APP_VERSION='1.8.1';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
 let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
@@ -824,7 +822,7 @@ function demoData(){
  return{products:P,sales,seq:n};
 }
 const discOf=(base,d)=>Math.round(d.t==='pct'?base*Math.min(100,Math.max(0,d.v||0))/100:Math.min(base,Math.max(0,d.v||0)));
-const discTxt=d=>d.v?(d.t==='pct'?d.v+'%':fm(d.v)):'';
+const discTxt=d=>d.v&&d.t==='pct'?d.v+'%':''; // los pedidos viejos pueden traer %
 const lineNet=i=>i.price*i.qty-(i.disc||0),genDisc=s=>(s.disc||0)-(s.idisc||0),netSub=s=>s.sub-(s.idisc||0);
 const lineDisc=i=>i.disc?`Descuento${i.discLabel?' '+i.discLabel:''}: −${fm(i.disc)}`:'';
 function calc(items,disc){
@@ -1265,11 +1263,12 @@ function setQty(id,q){
  else c.qty=q;
  renderCart();renderResults();
 }
-const cartItems=()=>cart.map(c=>{const p=byId(c.id),d={v:c.dv||0,t:c.dt||'pct'},m=discOf(p.price*c.qty,d);return{id:p.id,sku:p.sku,name:p.name,qty:c.qty,price:p.price,cost:p.cost,...(m?{disc:m,discLabel:d.t==='pct'?discTxt(d):''}:{})}});
+const cartItems=()=>cart.map(c=>{const p=byId(c.id),m=discOf(p.price*c.qty,{v:c.dv||0,t:'abs'});return{id:p.id,sku:p.sku,name:p.name,qty:c.qty,price:p.price,cost:p.cost,...(m?{disc:m,discLabel:''}:{})}});
 function discErr(){
- const c=cart.find(x=>(x.dt||'pct')==='pct'&&x.dv>100),d=discVal();
- return c?`El descuento de "${byId(c.id)?.name||'un producto'}" no puede superar el 100%. Si es un valor en pesos, cambia % por $.`:d.t==='pct'&&d.v>100?'El descuento al total no puede superar el 100%. Si es un valor en pesos, cambia % por $.':''}
-const discVal=()=>({v:Math.max(0,+$('#disc').value||0),t:$('#disc-t').value});
+ const c=cart.find(x=>byId(x.id)&&x.dv>byId(x.id).price*x.qty);
+ if(c){const p=byId(c.id);return`El descuento de "${p.name}" (${fm(c.dv)}) es mayor que su valor (${fm(p.price*c.qty)}).`}
+ const k=calc(cartItems(),discVal()),v=discVal().v;return v>k.sub-k.idisc?`El descuento al total (${fm(v)}) es mayor que el subtotal (${fm(k.sub-k.idisc)}).`:''}
+const discVal=()=>({v:Math.max(0,+$('#disc').value||0),t:'abs'});
 const payVal=()=>$('input[name=pay]:checked').value;
 const ODPAY={Fiado:'pendiente',Separado:'separado'};
 // keep===true: solo recalcula valores, sin volver a dibujar las líneas (para no perder el campo donde se escribe)
@@ -1282,7 +1281,7 @@ function renderCart(keep){
   <b class="num" style="text-align:right" data-ltot="${esc(p.id)}">${tot(its.get(p.id))}</b>
   <div class="qty"><button type="button" data-dec="${esc(p.id)}" aria-label="Quitar una unidad">−</button><input type="number" min="1" max="${esc(p.stock)}" value="${c.qty}" data-q="${esc(p.id)}" aria-label="Cantidad"><button type="button" data-inc="${esc(p.id)}" aria-label="Agregar una unidad">+</button></div>
   <button class="rm" type="button" data-rm="${esc(p.id)}">Quitar</button>
-  <div class="ldisc"><span class="muted">Descuento</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${c.dv||''}" data-dv="${esc(p.id)}" aria-label="Descuento de ${esc(p.name)}"><select data-dt="${esc(p.id)}" aria-label="Tipo de descuento de ${esc(p.name)}"><option value="pct">%</option><option value="abs" ${c.dt==='abs'?'selected':''}>$</option></select><b class="num" data-loff="${esc(p.id)}">${off(its.get(p.id))}</b></div></div>`}).join('')
+  <div class="ldisc"><span class="muted">Descuento $</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${c.dv||''}" data-dv="${esc(p.id)}" aria-label="Descuento de ${esc(p.name)}"><b class="num" data-loff="${esc(p.id)}">${off(its.get(p.id))}</b></div></div>`}).join('')
   :'<p class="empty" style="padding:20px 0">Carrito vacío. Toca un producto para agregarlo.</p>';
  const k=calc(cartItems(),discVal());
  $('#t-sub').textContent=fm(k.sub-k.idisc);$('#t-disc').textContent=k.gdisc?'− '+fm(k.gdisc):fm(0);$('#t-tot').textContent=fm(k.total);
@@ -1294,7 +1293,7 @@ function renderCart(keep){
  $('#checkout').disabled=!cart.length;$('#pos-err').textContent='';
  const units=cart.reduce((a,c)=>a+c.qty,0);$('#posbar').hidden=!cart.length;
  $('#od-sub').textContent=fm(k.sub-k.idisc);$('#od-disc').textContent=k.gdisc?'− '+fm(k.gdisc):fm(0);$('#od-disc-row').hidden=!k.gdisc;
- [['#od-dv','#disc'],['#od-dt','#disc-t']].forEach(([a,b])=>{if($(a).value!==$(b).value)$(a).value=$(b).value});$('#od-total').textContent=fm(k.total);
+ [['#od-dv','#disc']].forEach(([a,b])=>{if($(a).value!==$(b).value)$(a).value=$(b).value});$('#od-total').textContent=fm(k.total);
  $('#od-n').textContent=`${cart.length} producto${cart.length===1?'':'s'} · ${units} und`;
  if(!cart.length&&$('#oddlg').open)$('#oddlg').close();
  if(cart.length){$('#pb-count').textContent=`${cart.length} producto${cart.length===1?'':'s'} · ${units} und${k.disc?' · desc. '+fm(k.disc):''}`;
@@ -1310,13 +1309,13 @@ $('#pb-go').addEventListener('click',()=>{$('.cart').scrollIntoView({behavior:'s
 $('#pos-q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const q=e.target.value.trim().toLowerCase();if(!q)return;
  const f=findCode(q)||db.products.find(p=>p.stock>0&&(p.name.toLowerCase().includes(q)||p.sku.toLowerCase().includes(q)));
  if(f){addToCart(f.id);e.target.value='';renderResults()}else toast('No se encontró el producto.',true)});
-['#disc','#disc-t','#cash'].forEach(s=>$(s).addEventListener('input',renderCart));
+['#disc','#cash'].forEach(s=>$(s).addEventListener('input',renderCart));
 $$('input[name=pay]').forEach(r=>r.addEventListener('change',renderCart));
 ['#cart','#od-list'].forEach(s=>$(s).addEventListener('change',e=>{const id=e.target.dataset.q;if(id)setQty(id,+e.target.value)}));
-[['#od-dv','#disc'],['#od-dt','#disc-t']].forEach(([a,b])=>$(a).addEventListener('input',()=>{$(b).value=$(a).value;renderCart(true)}));
-['#cart','#od-list'].forEach(s=>$(s).addEventListener('input',e=>{const t=e.target,id=t.dataset.dv||t.dataset.dt,c=id&&cart.find(x=>x.id===id);if(!c)return;
- if(t.dataset.dv)c.dv=Math.max(0,+t.value||0);else c.dt=t.value;
- $$('[data-dv],[data-dt]').forEach(o=>{if(o!==t&&(t.dataset.dv?o.dataset.dv:o.dataset.dt)===id)o.value=t.value});renderCart(true)}));
+[['#od-dv','#disc']].forEach(([a,b])=>$(a).addEventListener('input',()=>{$(b).value=$(a).value;renderCart(true)}));
+['#cart','#od-list'].forEach(s=>$(s).addEventListener('input',e=>{const t=e.target,id=t.dataset.dv,c=id&&cart.find(x=>x.id===id);if(!c)return;
+ c.dv=Math.max(0,+t.value||0);
+ $$('[data-dv]').forEach(o=>{if(o!==t&&o.dataset.dv===id)o.value=t.value});renderCart(true)}));
 function resetSale(){cart=[];['#disc','#cash','#pos-q','#c-name','#c-doc','#c-phone'].forEach(s=>$(s).value='');$('#cust').open=false}
 $('#cart-clear').addEventListener('click',()=>{resetSale();renderCart();renderResults()});
 $('#checkout').addEventListener('click',()=>{
