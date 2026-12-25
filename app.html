@@ -198,6 +198,11 @@ button.plink:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border
 .posbar .pb-items{font-size:13px;color:#b9c4e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posbar .pb-total{font:700 22px "Space Grotesk",sans-serif;color:var(--gold);white-space:nowrap}
 .posbar .btn{min-height:44px}
+.held{color:var(--ink);margin:0 0 14px;padding:12px 16px}.held h3{margin:0 0 4px}
+.held-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.held-row>span{flex:1 1 180px;min-width:0}@media(max-width:600px){.held-row:has([data-hdel])>span{flex-basis:100%}.held-row [data-hdel],.held-row [data-hgo]{flex:1}}
+#toast{width:max-content}#toast button{flex:none}
+.held-row small{display:block;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .okpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
 .okpis .kpi b{font-size:clamp(22px,2.6vw,30px)}
 .olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
@@ -392,6 +397,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
      <div><h2 id="d-title">Panel de hoy</h2><p id="d-date"></p></div>
      <a class="btn pri" href="#vender">Nueva venta</a>
     </div>
+    <div class="card held" id="pn-held" hidden></div>
     <div class="kpis">
      <div class="kpi main"><span>Ventas del día</span><b id="k-sales" class="num"></b><small id="k-sales-n"></small></div>
      <div class="kpi"><span id="k2-l">Ganancia neta del día</span><b id="k-profit" class="num"></b><small id="k-margin"></small></div>
@@ -450,6 +456,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="pb-total num" id="pb-total"></div>
     <div class="pb-actions"><button class="btn" type="button" id="pb-view">Ver pedido</button><button class="btn pri" type="button" id="pb-go">Cobrar</button></div>
    </div>
+   <div class="card held" id="held" hidden></div>
    <div class="pos">
     <div>
      <label for="pos-q">Buscar producto</label>
@@ -490,6 +497,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
      <div class="err" id="pos-err" role="alert"></div>
      <div class="dfoot" style="margin-top:8px">
       <button class="btn" type="button" id="cart-clear">Vaciar</button>
+      <button class="btn" type="button" id="cart-pause">Pausar venta</button>
       <button class="btn" type="button" id="cart-order">Guardar como pedido</button>
       <button class="btn pri" type="button" id="checkout">Confirmar y facturar</button>
      </div>
@@ -634,7 +642,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
    <div id="od-disc-row"><span class="muted">Descuento</span><b class="num" id="od-disc"></b></div>
    <div><b>Total</b><span class="big num" id="od-total"></span></div>
   </div>
-  <div class="dfoot"><button class="btn dan" type="button" id="od-clear" style="margin-right:auto">Vaciar pedido</button><button class="btn" type="button" data-close>Seguir agregando</button><button class="btn" type="button" id="od-order">Guardar como pedido</button><button class="btn pri" type="button" id="od-go">Cobrar</button></div>
+  <div class="dfoot"><button class="btn dan" type="button" id="od-clear" style="margin-right:auto">Vaciar pedido</button><button class="btn" type="button" data-close>Seguir agregando</button><button class="btn" type="button" id="od-pause">Pausar venta</button><button class="btn" type="button" id="od-order">Guardar como pedido</button><button class="btn pri" type="button" id="od-go">Cobrar</button></div>
  </div>
 </dialog>
 
@@ -785,9 +793,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fvNum=s=>'FV-'+String(s.n).padStart(5,'0');
 const DEFCATS=['Accesorios tech','Figuras','Fanart','Gadgets'];
 const ROLE={admin:'Administrador',vendedor:'Vendedor'};
-const APP_VERSION='1.8.1';
+const APP_VERSION='1.9.0';
 let photoOK=false,photosLoaded=false,photoDB=null;const photoMem=new Map();
-let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false;
+let tTimer,cart=[],me=null,editing=null,editingU=null,pickU=null,fails=0,lockUntil=0,fvSale=null,dl=null,warned=false,draftFor=null;
 $$('img[data-logo]').forEach(i=>i.src=i.dataset.logo==='wide'?LOGO:MARK);
 
 /* ---------- PIN hash (protección básica, local) ---------- */
@@ -988,7 +996,7 @@ paintTheme();
 /* ---------- acceso ---------- */
 function booting(on){$('#boot').hidden=!on;$('#gate').classList.toggle('booting',on)}
 function showGate(){
- me=null;document.body.classList.add('locked');document.body.classList.remove('admin');booting(false);
+ me=null;draftFor=null;document.body.classList.add('locked');document.body.classList.remove('admin');booting(false);
  const needConn=!conn&&!IS_ART&&!isLocalOnly();
  $('#conn').hidden=!needConn;
  if(needConn){$('#setup').hidden=$('#login').hidden=true;$('#cn-err').textContent='';
@@ -1290,7 +1298,7 @@ function renderCart(keep){
  const cash=+$('#cash').value||0;
  $('#change').textContent=cashOn&&cash?(cash>=k.total?'Cambio: '+fm(cash-k.total):'Faltan '+fm(k.total-cash)):'';
  $('#change').style.color=cash&&cash<k.total?'var(--r)':'';
- $('#checkout').disabled=!cart.length;$('#pos-err').textContent='';
+ $('#checkout').disabled=$('#cart-pause').disabled=!cart.length;$('#pos-err').textContent='';
  const units=cart.reduce((a,c)=>a+c.qty,0);$('#posbar').hidden=!cart.length;
  $('#od-sub').textContent=fm(k.sub-k.idisc);$('#od-disc').textContent=k.gdisc?'− '+fm(k.gdisc):fm(0);$('#od-disc-row').hidden=!k.gdisc;
  [['#od-dv','#disc']].forEach(([a,b])=>{if($(a).value!==$(b).value)$(a).value=$(b).value});$('#od-total').textContent=fm(k.total);
@@ -1298,6 +1306,7 @@ function renderCart(keep){
  if(!cart.length&&$('#oddlg').open)$('#oddlg').close();
  if(cart.length){$('#pb-count').textContent=`${cart.length} producto${cart.length===1?'':'s'} · ${units} und${k.disc?' · desc. '+fm(k.disc):''}`;
   $('#pb-items').textContent=cart.map(c=>{const p=byId(c.id);return c.qty+'× '+p.name}).join(', ');$('#pb-total').textContent=fm(k.total)}
+ saveDraft();paintHeld();
 }
 $('#pos-q').addEventListener('input',renderResults);
 const openOrder=()=>{if(cart.length)$('#oddlg').showModal()};
@@ -1317,6 +1326,54 @@ $$('input[name=pay]').forEach(r=>r.addEventListener('change',renderCart));
  c.dv=Math.max(0,+t.value||0);
  $$('[data-dv]').forEach(o=>{if(o!==t&&o.dataset.dv===id)o.value=t.value});renderCart(true)}));
 function resetSale(){cart=[];['#disc','#cash','#pos-q','#c-name','#c-doc','#c-phone'].forEach(s=>$(s).value='');$('#cust').open=false}
+/* venta sin terminar: se guarda sola en este equipo (una por usuario) y se recupera al abrir; además se pueden pausar varias */
+const HKEY='tecnofanart.paused',dKey=()=>'tecnofanart.draft.'+me.id,HF={disc:'#disc',cash:'#cash',name:'#c-name',doc:'#c-doc',phone:'#c-phone'};
+const jGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const jSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const snapSale=()=>({cart:cart.map(c=>({...c})),pay:payVal(),...Object.fromEntries(Object.entries(HF).map(([k,q])=>[k,$(q).value]))});
+function putSale(d){
+ resetSale();const all=Array.isArray(d?.cart)?d.cart.filter(c=>c&&c.qty>0):[];cart=all.filter(c=>byId(c.id)).map(c=>({...c}));
+ if(d)Object.entries(HF).forEach(([k,q])=>$(q).value=d[k]||'');
+ $('#cust').open=!!(d&&(d.name||d.doc||d.phone));
+ ($$('input[name=pay]').find(r=>r.value===d?.pay)||$('input[name=pay][value=Efectivo]')).checked=true;
+ return all.length-cart.length;
+}
+function saveDraft(){if(me&&draftFor===me.id)jSet(dKey(),cart.length?{ts:Date.now(),...snapSale()}:null)}
+function loadDraft(){
+ if(!me||draftFor===me.id||!db.products.length)return;const d=jGet(dKey());putSale(d);draftFor=me.id;
+ if(cart.length&&location.hash!=='#vender')toast('Tienes una venta sin terminar.',false,'Continuar',()=>{location.hash='vender'});
+}
+const heldAll=()=>{const a=jGet(HKEY);return Array.isArray(a)?a:[]},heldMine=()=>heldAll().filter(h=>isAdmin()||h.by?.id===me?.id);
+function pauseSale(quiet){
+ if(!cart.length||!me)return false;
+ if(!jSet(HKEY,[...heldAll(),{id:uid(),ts:Date.now(),by:{id:me.id,name:me.name},...snapSale()}])){toast('No se pudo pausar: el equipo no tiene espacio para guardar.',true);return false}
+ putSale(null);if($('#oddlg').open)$('#oddlg').close();renderCart();renderResults();if(!quiet)toast('Venta pausada. La encuentras en Ventas pausadas.');return true;
+}
+function resumeSale(id){
+ const h=heldMine().find(x=>x.id===id);if(!h)return paintHeld();
+ const swap=cart.length>0;if(swap&&!pauseSale(true))return;
+ const lost=putSale(h);jSet(HKEY,heldAll().filter(x=>x.id!==id));renderCart();renderResults();location.hash='vender';
+ const low=cart.filter(c=>c.qty>byId(c.id).stock).map(c=>byId(c.id).name);
+ if(lost||low.length)toast([lost?`${lost} producto${lost===1?' ya no está':'s ya no están'} en el inventario.`:'',low.length?'Ya no hay stock suficiente de: '+low.join(', ')+'.':''].filter(Boolean).join(' '),true);
+ else toast(swap?'Venta recuperada. La que tenías abierta quedó pausada.':'Venta recuperada.');
+}
+async function dropHeld(id){
+ const h=heldMine().find(x=>x.id===id);if(!h||!await ask('Eliminar venta pausada',`Se borra la venta pausada${h.name?' de '+h.name:''} del ${fdt(h.ts)}. No cambia el inventario.`,'Eliminar'))return;
+ jSet(HKEY,heldAll().filter(x=>x.id!==id));paintHeld();
+}
+function heldInfo(h){
+ const it=h.cart.map(c=>({c,p:byId(c.id)})).filter(x=>x.p),items=it.map(({c,p})=>({qty:c.qty,price:p.price,cost:0,disc:discOf(p.price*c.qty,{v:c.dv||0,t:'abs'})}));
+ return{txt:it.map(({c,p})=>c.qty+'× '+p.name).join(', ')||'Productos que ya no están en el inventario',total:calc(items,{v:+h.disc||0,t:'abs'}).total};
+}
+function paintHeld(){
+ if(!me)return;const L=heldMine().sort((a,b)=>b.ts-a.ts);
+ const rows=L.map(h=>{const i=heldInfo(h);return`<div class="held-row"><span><b>${esc(h.name||'Sin nombre')} · ${esc(fm(i.total))}</b><small>${esc(i.txt)}</small><small>${esc(fdt(h.ts))}${isAdmin()&&h.by?.name?' · '+esc(h.by.name):''}</small></span><button class="btn sm dan" type="button" data-hdel="${esc(h.id)}">Eliminar</button><button class="btn sm pri" type="button" data-hgo="${esc(h.id)}">Continuar</button></div>`}).join('');
+ const v=$('#held');v.hidden=!L.length;v.innerHTML=L.length?`<h3>Ventas pausadas (${L.length})</h3>${rows}`:'';
+ const p=$('#pn-held'),cur=cart.length?heldInfo(snapSale()):null;p.hidden=!cur&&!L.length;
+ p.innerHTML=p.hidden?'':'<h3>Ventas sin terminar</h3>'+(cur?`<div class="held-row"><span><b>Venta en curso · ${esc(fm(cur.total))}</b><small>${esc(cur.txt)}</small></span><a class="btn sm pri" href="#vender">Continuar</a></div>`:'')+rows;
+}
+['#c-name','#c-doc','#c-phone'].forEach(q=>$(q).addEventListener('input',saveDraft));
+['#cart-pause','#od-pause'].forEach(q=>$(q).addEventListener('click',()=>pauseSale()));
 $('#cart-clear').addEventListener('click',()=>{resetSale();renderCart();renderResults()});
 $('#checkout').addEventListener('click',()=>{
  if(!cart.length||!me)return;
@@ -2102,6 +2159,8 @@ document.addEventListener('click',e=>{
  else if(d.inc){const c=cart.find(x=>x.id===d.inc);setQty(d.inc,(c?c.qty:0)+1)}
  else if(d.dec){const c=cart.find(x=>x.id===d.dec);setQty(d.dec,(c?c.qty:1)-1)}
  else if(d.rm)setQty(d.rm,0);
+ else if(d.hgo)resumeSale(d.hgo);
+ else if(d.hdel)dropHeld(d.hdel);
  else if(d.fv)showInvoice(d.fv);
  else if(d.void)voidSale(d.void);
  else if(d.uedit)openUser(d.uedit);
@@ -2130,7 +2189,7 @@ function route(){
  if(v==='vender')setTimeout(()=>$('#pos-q').focus({preventScroll:true}),0);
  window.scrollTo(0,0);
 }
-function renderAll(){if(!me)return;renderPanel();renderInv();renderResults();renderCart();renderOrders();renderHist();renderTeam()}
+function renderAll(){if(!me)return;loadDraft();renderPanel();renderInv();renderResults();renderCart();renderOrders();renderHist();renderTeam()}
 window.addEventListener('hashchange',route);
 setRange(6);
 if(IS_ART)$('#sync').hidden=true;
